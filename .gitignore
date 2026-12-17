@@ -1,0 +1,9 @@
+.build/
+*.app/
+*.o
+.DS_Store
+check
+probe
+*.zip
+*.dSYM/
+.env*
