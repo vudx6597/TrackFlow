@@ -68,3 +68,14 @@ The default build uses an ad hoc signature. Rebuilding may require granting Acce
 Gesture recognition and preferences stay on the Mac. No account, analytics or network service is required. The trackpad callback filters ordinary movement before passing samples to the detector. Only changes in finger count and gesture completion reach the interface. The settings window runs in a separate process that exits on close.
 
 When reporting a problem, include the macOS version, trackpad model, gesture, active app and preview result. Please leave private content out of screenshots.
+
+## C gesture engine and resource monitor
+
+`Pad.c` filters input and keeps independent state for up to eight devices. `Detector.c` recognizes taps, holds, directional swipes, pinch, spread, corner taps and the four-to-one gesture. Swift and AppKit handle the menu, settings, app rules and actions. Python is not required to build, run or measure TrackFlow.
+
+```sh
+./compare.sh 15              # sample running TrackFlow and Multitouch processes
+./compare.sh 30 1234 5678    # or specify the duration and exact PIDs
+```
+
+This builds `Tools/compare.c` locally and samples once per second. It never starts or stops the measured apps. CPU usage is relative to one core. Physical footprint and resident memory are reported separately in MiB. The settings window has its own PID. Close it for an idle measurement and compare under the same workload.

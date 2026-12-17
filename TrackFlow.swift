@@ -119,49 +119,9 @@ func send(_ action: Int, _ custom: Shortcut?, tabTarget: pid_t? = nil) -> Bool {
   }
   return true
 }
-// The driver may call us on different threads. Consume all samples here;
-// only gesture boundaries and preview changes need the main run loop.
-final class GestureStream {
-  static let shared = GestureStream()
-  private let lock = NSLock()
-  private struct State {
-    var detector = Detector()
-    var count = 0
-    var epoch: Int32
-  }
-  private var devices = [Int: State]()
-  private var threshold = 0.105
-  private var preview = false
-  func configure(_ mask: Int32, _ show: Bool, _ distance: Double) {
-    lock.lock()
-    defer { lock.unlock() }
-    devices.removeAll(keepingCapacity: true)
-    threshold = distance
-    preview = show
-    setInterest(mask, show ? 1 : 0)
-  }
-  func consume(
-    _ id: Int, _ n: Int, _ x: Double, _ y: Double, _ radius: Double, _ time: Double, _ epoch: Int32
-  ) {
-    lock.lock()
-    defer { lock.unlock() }
-    guard epoch == padGeneration() else { return }
-    if devices[id]?.epoch != epoch { devices[id] = State(epoch: epoch) }
-    let previous = devices[id]!.count
-    let result = devices[id]!.detector.feed(n, x, y, radius, time, threshold)
-    guard n != previous else { return }
-    devices[id]!.count = n
-    guard previous == 0 || n == 0 || preview else { return }
-    DispatchQueue.main.async {
-      guard epoch == padGeneration() else { return }
-      Model.shared.boundary(id, n, result)
-    }
-  }
-}
-@_cdecl("padFrame") func frame(
-  _ id: Int, _ n: Int32, _ x: Double, _ y: Double, _ r: Double, _ t: Double, _ epoch: Int32
-) {
-  GestureStream.shared.consume(id, Int(n), x, y, r, t, epoch)
+// Called only on the main queue at gesture boundaries or preview changes.
+@_cdecl("padBoundary") func padBoundary(_ id: Int, _ n: Int32, _ peak: Int32, _ code: Int32) {
+  Model.shared.boundary(id, Int(n), Motion.fromCode(code).map { (Int(peak), $0) })
 }
 // Query cumulative button-down counters at both ends, including clicks that
 // started and finished between two samples. No polling or global event tap.
@@ -190,7 +150,7 @@ final class Model {
   func updateInterest() {
     starts.removeAll(keepingCapacity: true)
     count = 0
-    GestureStream.shared.configure(live ? interestMask(rules) : 0, changed != nil, sensitivity)
+    configurePad(live ? interestMask(rules) : 0, changed == nil ? 0 : 1, sensitivity)
   }
   static let shared = Model()
   let store = UserDefaults.standard

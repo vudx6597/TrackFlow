@@ -111,3 +111,14 @@ import Foundation
     precondition(first == second)
   }
 }
+
+private struct Detector {
+  var state = TFDetector()
+  mutating func feed(
+    _ count: Int, _ x: Double, _ y: Double, _ r: Double, _ t: Double, _ limit: Double
+  ) -> (Int, Motion)? {
+    let peak = state.peak
+    let motion = detect(&state, Int32(count), x, y, r, t, limit)
+    return Motion.fromCode(Int32(motion.rawValue)).map { (Int(peak), $0) }
+  }
+}

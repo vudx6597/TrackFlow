@@ -9,10 +9,10 @@ import AppKit
     model.rules = defaults
     var updates = 0
     model.changed = { updates += 1 }
-    let stream = GestureStream.shared
+
     let epoch = padGeneration()
     func feed(_ n: Int, _ x: Double, _ y: Double, _ time: Double) {
-      stream.consume(1, n, x, y, 0.15, time, epoch)
+      padConsume(1, Int32(n), x, y, 0.15, time, epoch)
     }
     func drain() { RunLoop.main.run(until: Date().addingTimeInterval(0.10)) }
     for i in 0..<120 { feed(3, 0.75 - Double(i) / 400, 0.45, Double(i) / 120) }

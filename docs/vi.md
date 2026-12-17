@@ -29,3 +29,7 @@ Tiện ích trên thanh menu macOS để đổi tab, điều khiển cửa sổ 
 Chọn nhóm 1–5 ngón rồi chọn phạm vi. Để ghi phím riêng, chọn **Phím tắt riêng → Ghi phím** và nhấn tổ hợp có phím bổ trợ. Giữ từ 0,55 giây để nhận thao tác nhấn giữ. Thay đổi được lưu tự động.
 
 Nếu cử chỉ trùng với macOS, đổi một trong hai cấu hình. Dùng **Kết nối lại** nếu trackpad ngừng phản hồi. App xử lý cục bộ, dùng framework riêng của macOS và đã thử trên trackpad tích hợp với macOS 26.7.3. Chưa xác minh trackpad rời.
+
+## Đo CPU và RAM
+
+Phần nhận diện cử chỉ và công cụ đo viết bằng C. Swift/AppKit đảm nhiệm giao diện và thực thi lệnh. Không cần Python. Trong thư mục mã nguồn, chạy `./compare.sh 15` để đo các tiến trình TrackFlow và Multitouch đang chạy trong 15 giây. Mỗi PID được báo riêng. Đóng cửa sổ cài đặt để đo riêng phần nền.
