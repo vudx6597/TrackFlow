@@ -19,76 +19,58 @@ private func box(_ rect: NSRect, _ radius: CGFloat, _ fill: NSColor, _ border: N
     path.stroke()
   }
 }
-private final class Canvas: NSView {
-  override var isFlipped: Bool { true }
-  var fingers = 3, active = 0, rowCount = 8
+private class Flipped: NSView { override var isFlipped: Bool { true } }
+private final class Canvas: Flipped {
+  var active = 0
+  var table = true
   override func draw(_ dirtyRect: NSRect) {
-    color(0xf6f7fb, 0x17181e).setFill()
+    color(0xf6f7fb, 0x18191f).setFill()
     bounds.fill()
-    color(0xeeeff9, 0x20212b).setFill()
-    NSRect(x: 0, y: 0, width: 276, height: bounds.height).fill()
-    let line = color(0xdfe1ee, 0x343641)
-    line.setFill()
-    NSRect(x: 275, y: 0, width: 1, height: bounds.height).fill()
-    for y in [346, 539] { NSRect(x: 23, y: y, width: 230, height: 1).fill() }
     box(
-      NSRect(x: 300, y: 136, width: 580, height: 42 * rowCount + 4), 15, color(0xffffff, 0x22232c),
-      line)
-    for i in 1..<max(rowCount, 1) {
-      line.setFill()
-      NSRect(x: 348, y: 138 + 42 * i, width: 515, height: 1).fill()
+      NSRect(x: 16, y: 140, width: 608, height: 330), 14, color(0xffffff, 0x23242b),
+      color(0xe0e1e9, 0x353640))
+    if table {
+      color(0xe0e1e9, 0x353640).setFill()
+      NSRect(x: 17, y: 172, width: 606, height: 1).fill()
     }
-    box(NSRect(x: 300, y: 556, width: 580, height: 53), 13, color(0xffffff, 0x22232c), line)
-    let rect = NSRect(x: 21, y: 96, width: 234, height: 152)
+    let rect = NSRect(x: 16, y: 15, width: 166, height: 109)
     if !dirtyRect.intersects(rect) { return }
     NSGraphicsContext.saveGraphicsState()
-    let pad = NSBezierPath(roundedRect: rect, xRadius: 18, yRadius: 18)
-    pad.addClip()
+    NSBezierPath(roundedRect: rect, xRadius: 15, yRadius: 15).addClip()
     NSGradient(colors: [
       NSColor(srgbRed: 0.16, green: 0.10, blue: 0.44, alpha: 1),
       NSColor(srgbRed: 0.35, green: 0.24, blue: 0.84, alpha: 1),
       NSColor(srgbRed: 0.50, green: 0.36, blue: 0.96, alpha: 1),
     ])?.draw(in: rect, angle: 28)
-    for j in 0...20 {
+    for j in 0...16 {
       let f = CGFloat(j)
-      let path = NSBezierPath()
-      path.move(to: NSPoint(x: 12, y: 132 + 4 * f))
-      path.curve(
-        to: NSPoint(x: 280, y: 99 + 6 * f), controlPoint1: NSPoint(x: 92, y: 237 + 3 * f),
-        controlPoint2: NSPoint(x: 180, y: 47 + 9 * f))
-      NSColor.white.withAlphaComponent(0.13).setStroke()
-      path.lineWidth = 0.8
-      path.stroke()
+      let wave = NSBezierPath()
+      wave.move(to: NSPoint(x: 8, y: 35 + 4 * f))
+      wave.curve(
+        to: NSPoint(x: 195, y: 10 + 5 * f), controlPoint1: NSPoint(x: 62, y: 121 + 2 * f),
+        controlPoint2: NSPoint(x: 127, y: 2 + 6 * f))
+      NSColor.white.withAlphaComponent(0.14).setStroke()
+      wave.lineWidth = 0.7
+      wave.stroke()
     }
-    let n = min(5, active > 0 ? active : fingers)
+    let n = min(5, active > 0 ? active : 3)
     for i in 0..<n {
-      let x = 138 - ((n - 1) * 30) / 2 + i * 30 - 10
-      let y = 140 + Int(abs(Double(i) - Double(n - 1) / 2) * 7)
+      let x = 99 - ((n - 1) * 23) / 2 + i * 23 - 8
+      let y = 43 + Int(abs(Double(i) - Double(n - 1) / 2) * 6)
       box(
-        NSRect(x: x, y: y, width: 20, height: 44), 10,
-        NSColor.white.withAlphaComponent(active > 0 ? 1 : 0.72),
-        NSColor.white.withAlphaComponent(0.85))
+        NSRect(x: x, y: y, width: 16, height: 33), 8,
+        NSColor.white.withAlphaComponent(active > 0 ? 1 : 0.68),
+        NSColor.white.withAlphaComponent(0.8))
     }
     NSGraphicsContext.restoreGraphicsState()
   }
 }
-private final class ChoiceBar: NSSegmentedControl {
-  override func draw(_ dirtyRect: NSRect) {
-    guard segmentCount > 0 else { return }
-    box(bounds, 9, color(0xe8eaf4, 0x282a35))
-    let width = bounds.width / CGFloat(segmentCount)
-    for index in 0..<segmentCount {
-      let area = NSRect(x: CGFloat(index) * width, y: 0, width: width, height: bounds.height)
-      let picked = index == selectedSegment
-      if picked { box(area.insetBy(dx: 2, dy: 2), 7, color(0x5c45d6, 0x6551d6)) }
-      let text = NSAttributedString(
-        string: label(forSegment: index) ?? "",
-        attributes: [
-          .font: NSFont.systemFont(ofSize: 13, weight: picked ? .semibold : .medium),
-          .foregroundColor: picked ? NSColor.white : color(0x484862, 0xc4c5d5),
-        ])
-      text.draw(
-        at: NSPoint(x: area.midX - text.size().width / 2, y: area.midY - text.size().height / 2))
+private final class RuleList: Flipped {
+  var count = 0
+  override func draw(_ rect: NSRect) {
+    color(0xebecf3, 0x353640).setFill()
+    for i in 1..<max(1, count) {
+      NSRect(x: 12, y: CGFloat(37 * i), width: bounds.width - 24, height: 1).fill()
     }
   }
 }
@@ -121,21 +103,24 @@ private final class ActionMenu: NSPopUpButton {
 }
 final class Settings: NSObject, NSWindowDelegate {
   let window = NSWindow(
-    contentRect: NSRect(x: 0, y: 0, width: 904, height: 668),
+    contentRect: NSRect(x: 0, y: 0, width: 640, height: 520),
     styleMask: [.titled, .closable, .miniaturizable], backing: .buffered, defer: false)
   private let view = Canvas()
   var rescan: (() -> Void)?
   private let close: () -> Void
   private let m = Model.shared
-  private var device: NSTextField!, count: NSTextField!, last: NSTextField!, detail: NSTextField!,
-    state: NSTextField!, hint: NSTextField!
+  private var count: NSTextField!, last: NSTextField!, detail: NSTextField!, device: NSTextField!
   private var enable: NSSwitch!, login: NSSwitch!, access: NSButton!
   private var threshold: NSSlider!
-  private var fingers: NSSegmentedControl!, scope: NSSegmentedControl!
   private var language: NSPopUpButton!
-  private var rows = [NSView]()
-  private var motions = [Motion]()
+  private var fingers: NSPopUpButton!, scope: NSPopUpButton!, motion: NSPopUpButton!,
+    action: NSPopUpButton!
+  private var hint: NSTextField!
+  private var list: NSScrollView?
   private var keys = [String]()
+  private var motions = [Motion]()
+  enum Page { case main, options, add }
+  private var page = Page.main
   init(_ close: @escaping () -> Void) {
     self.close = close
     super.init()
@@ -147,67 +132,153 @@ final class Settings: NSObject, NSWindowDelegate {
     m.refresh()
     m.login = SMAppService.mainApp.status == .enabled
     m.changed = { [weak self] in self?.update() }
-    layout(2, 1)
+    layout(.main)
   }
-  private func layout(_ finger: Int, _ app: Int) {
+  private func layout(_ next: Page) {
+    page = next
+    view.table = next == .main
     view.subviews.forEach { $0.removeFromSuperview() }
-    let logo = NSImageView()
-    logo.image = NSApp.applicationIconImage
-    add(logo, 14, 12, 56, 56)
-    label("TrackFlow", 76, 25, 177, 34, 24, .bold)
-    device = label("", 23, 67, 185, 21, 12, .medium)
-    let retry = button("↻", 214, 58, 44, #selector(reconnect))
-    retry.toolTip = L("Kết nối lại")
-    retry.setAccessibilityLabel(L("Kết nối lại"))
-    count = label("", 26, 208, 224, 25, 13, .semibold)
+    list = nil
+    view.needsDisplay = true
+    count = label("", 20, 91, 158, 22, 12, .semibold)
     count.alignment = .center
     count.textColor = .white
-    last = label("", 22, 266, 234, 26, 14, .semibold)
-    detail = label("", 22, 295, 234, 47, 12)
+    label("TrackFlow", 200, 17, 161, 29, 22, .bold)
+    device = label("", 201, 51, 256, 21, 12, .medium)
+    enable = control(L("Thực thi cử chỉ"), 565, 20, #selector(toggle))
+    let caption = label(L("Thực thi cử chỉ"), 362, 25, 192, 24, 12, .medium)
+    caption.alignment = .right
+    last = label("", 201, 79, 412, 21, 14, .semibold)
+    detail = label("", 201, 103, 414, 33, 12)
     detail.textColor = .secondaryLabelColor
-    enable = check(L("Thực thi cử chỉ"), 366, #selector(toggle))
-    state = label("", 23, 402, 230, 76, 13)
-    access = button(L("Cấp quyền Trợ năng"), 18, 476, 240, #selector(authorize))
-    login = check(L("Mở khi đăng nhập"), 553, #selector(startup))
-    label(L("Ngôn ngữ"), 23, 606, 92, 24, 12, .medium)
-    language = ActionMenu(frame: .zero, pullsDown: false)
-    language.addItems(withTitles: Language.names)
+    access = button(L("Cấp quyền Trợ năng"), 405, 44, 217, #selector(authorize))
+    switch next {
+    case .main: rulesPage()
+    case .options: optionsPage()
+    case .add: addPage()
+    }
+    update()
+  }
+  private func control(_ text: String, _ x: Int, _ y: Int, _ selector: Selector) -> NSSwitch {
+    let toggle = NSSwitch()
+    toggle.target = self
+    toggle.action = selector
+    toggle.setAccessibilityLabel(text)
+    add(toggle, x, y, 44, 26)
+    return toggle
+  }
+  private func menu(_ title: String, _ names: [String], _ y: Int) -> NSPopUpButton {
+    label(title, 39, y + 7, 232, 23, 13, .medium)
+    let popup = ActionMenu(frame: .zero, pullsDown: false)
+    popup.addItems(withTitles: names)
+    popup.setAccessibilityLabel(title)
+    add(popup, 279, y, 321, 32)
+    return popup
+  }
+  private func rulesPage() {
+    for (text, x) in [("Cử chỉ", 32), ("Ứng dụng", 245), ("Thao tác", 360)] {
+      label(L(text), x, 149, 170, 21, 12, .semibold).textColor = .secondaryLabelColor
+    }
+    let scroll = NSScrollView()
+    scroll.drawsBackground = false
+    scroll.hasVerticalScroller = true
+    scroll.autohidesScrollers = true
+    scroll.scrollerStyle = .overlay
+    add(scroll, 18, 173, 604, 296)
+    list = scroll
+    populate()
+    let options = button(L("Cài đặt"), 11, 479, 126, #selector(optionsPageButton))
+    options.image = NSImage(systemSymbolName: "gearshape", accessibilityDescription: nil)
+    options.imagePosition = .imageLeading
+    label("✓  " + L("Tự động lưu"), 151, 488, 271, 21, 12).textColor = .secondaryLabelColor
+    let plus = button("＋ " + L("Thêm cử chỉ"), 450, 479, 180, #selector(addPageButton))
+    plus.bezelColor = .systemIndigo
+  }
+  private func optionsPage() {
+    label(L("Cài đặt"), 38, 154, 270, 29, 18, .bold)
+    language = menu(L("Ngôn ngữ"), Language.names, 197)
     language.selectItem(at: Language.current)
     language.target = self
     language.action = #selector(changeLanguage)
-    language.setAccessibilityLabel(L("Ngôn ngữ"))
-    add(language, 114, 598, 144, 33)
-    label(L("Cử chỉ trackpad"), 301, 18, 446, 40, 24, .bold)
-    button(L("Đặt lại…"), 765, 16, 119, #selector(reset))
-    fingers = segments((1...5).map(fingerName), 60, finger)
-    fingers.setAccessibilityLabel(L("Số ngón"))
-    scope = segments([L("Mọi ứng dụng"), "Safari / Chrome"], 97, app)
-    scope.setAccessibilityLabel(L("Ứng dụng"))
-    hint = label("", 306, 524, 566, 29, 12)
-    hint.textColor = .secondaryLabelColor
-    label(L("Quãng vuốt"), 319, 574, 145, 25, 13, .semibold)
-    label(L("Ngắn"), 466, 575, 56, 24, 12)
+    label(L("Mở khi đăng nhập"), 39, 253, 330, 23, 13, .medium)
+    login = control(L("Mở khi đăng nhập"), 555, 248, #selector(startup))
+    login.state = m.login ? .on : .off
+    label(L("Quãng vuốt"), 39, 301, 201, 25, 13, .medium)
+    label(L("Ngắn"), 280, 301, 58, 22, 12)
+    label(L("Dài"), 561, 301, 51, 22, 12)
     threshold = NSSlider(
       value: m.sensitivity, minValue: 0.045, maxValue: 0.22, target: self,
       action: #selector(distance))
     threshold.setAccessibilityLabel(L("Quãng vuốt"))
     threshold.isContinuous = false
-    add(threshold, 515, 570, 289, 26)
-    label(L("Dài"), 819, 575, 54, 24, 12)
-    button(L("Cài đặt Trackpad"), 295, 619, 210, #selector(system))
-    let saved = label("✓  " + L("Tự động lưu"), 632, 628, 243, 20, 12, .medium)
-    saved.alignment = .right
-    saved.textColor = .secondaryLabelColor
-    populate()
-    update()
+    add(threshold, 326, 294, 222, 29)
+    label(L("Thả tay để thực hiện. Nhấn giữ từ 0,55 giây."), 39, 344, 554, 45, 12).textColor =
+      .secondaryLabelColor
+    button(L("Cài đặt Trackpad"), 30, 401, 194, #selector(system))
+    button(L("Kết nối lại"), 230, 401, 164, #selector(reconnect))
+    button(L("Đặt lại…"), 442, 401, 166, #selector(reset))
+    button(L("Xong"), 500, 479, 130, #selector(back)).keyEquivalent = "\r"
   }
+  private func addPage() {
+    label(L("Chọn cử chỉ để thêm hoặc thay thế."), 39, 155, 546, 30, 16, .semibold)
+    fingers = menu(L("Số ngón"), (1...5).map(fingerName), 198)
+    fingers.selectItem(at: 2)
+    fingers.target = self
+    fingers.action = #selector(updateMotions)
+    motion = menu(L("Cử chỉ"), [], 241)
+    scope = menu(L("Ứng dụng"), [L("Mọi ứng dụng"), "Safari / Chrome"], 284)
+    action = menu(L("Thao tác"), actions.map { L($0.0) }, 327)
+    action.selectItem(at: 1)
+    hint = label("", 39, 379, 556, 34, 12)
+    hint.textColor = .secondaryLabelColor
+    label(L("Quy tắc riêng được ưu tiên trong Safari và Chrome."), 39, 419, 555, 35, 12).textColor =
+      .secondaryLabelColor
+    updateMotions()
+    button(L("Huỷ"), 11, 479, 114, #selector(back)).keyEquivalent = "\u{1b}"
+    button(L("Thêm"), 500, 479, 130, #selector(commitRule)).keyEquivalent = "\r"
+  }
+  private func available(_ n: Int) -> [Motion] {
+    n == 1 ? [.corner] : Motion.allCases.filter { $0 != .corner && ($0 != .tail || n == 4) }
+  }
+  @objc private func updateMotions() {
+    let n = fingers.indexOfSelectedItem + 1
+    motions = available(n)
+    motion.removeAllItems()
+    motion.addItems(withTitles: motions.map { L($0.rawValue) })
+    hint.stringValue = L(
+      n == 1
+        ? "Chạm nhanh ở góc trên bên phải."
+        : n == 4
+          ? "Đặt 4 ngón, nhấc 3 ngón rồi vuốt ngón còn lại xuống."
+          : "Thả tay để thực hiện. Nhấn giữ từ 0,55 giây.")
+  }
+  @objc private func commitRule() {
+    let k =
+      (scope.indexOfSelectedItem == 1 ? "web-" : "")
+      + key(fingers.indexOfSelectedItem + 1, motions[motion.indexOfSelectedItem])
+    save(k, action.indexOfSelectedItem)
+    layout(.main)
+    if let i = keys.firstIndex(of: k) {
+      list?.documentView?.scrollToVisible(NSRect(x: 0, y: i * 37, width: 550, height: 37))
+    }
+  }
+  private func save(_ k: String, _ value: Int) {
+    if value < 0 || (value == 0 && !k.hasPrefix("web-")) {
+      m.rules[k] = nil
+    } else {
+      m.rules[k] = value
+    }
+  }
+  @objc func optionsPageButton() { layout(.options) }
+  @objc func addPageButton() { layout(.add) }
+  @objc func back() { layout(.main) }
   @objc private func changeLanguage() {
     Language.current = language.indexOfSelectedItem
     m.store.set(Language.codes[Language.current], forKey: "interfaceLanguage")
     m.last = L("Thử vuốt ba ngón")
     m.detail = L("Thả tay để xem kết quả")
     m.onEdit?()
-    layout(fingers.selectedSegment, scope.selectedSegment)
+    layout(.options)
   }
   func windowWillClose(_ notification: Notification) {
     m.changed = nil
@@ -237,132 +308,106 @@ final class Settings: NSObject, NSWindowDelegate {
     add(b, x, y, width, 34)
     return b
   }
-  private func check(_ text: String, _ y: Int, _ action: Selector) -> NSSwitch {
-    label(text, 23, y + 4, 188, 29, 13, .medium)
-    let b = NSSwitch()
-    b.setAccessibilityLabel(text)
-    b.target = self
-    b.action = action
-    add(b, 213, y, 42, 26)
-    return b
-  }
-  private func segments(_ names: [String], _ y: Int, _ selection: Int) -> NSSegmentedControl {
-    let v = ChoiceBar()
-    v.segmentCount = names.count
-    for (i, name) in names.enumerated() { v.setLabel(name, forSegment: i) }
-    v.trackingMode = .selectOne
-    v.target = self
-    v.action = #selector(populate)
-    v.segmentDistribution = .fillEqually
-    v.selectedSegment = selection
-    add(v, 300, y, 580, 31)
-    return v
-  }
   private func update() {
     let ready = m.devices > 0 && m.trusted && !m.conflict
     device.stringValue =
       m.devices > 0 ? "●  " + L("Kết nối") + " · \(m.devices) trackpad" : L("Chưa kết nối")
-    device.textColor =
-      m.devices > 0
-      ? NSColor(name: nil) { a in
-        a.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
-          ? .systemMint : NSColor(srgbRed: 0.01, green: 0.39, blue: 0.29, alpha: 1)
-      } : .systemOrange
+    device.textColor = ready ? .systemTeal : .systemOrange
     if view.active != m.count {
       view.active = m.count
-      view.setNeedsDisplay(NSRect(x: 21, y: 96, width: 234, height: 152))
+      view.setNeedsDisplay(NSRect(x: 16, y: 15, width: 166, height: 109))
     }
     count.stringValue = m.count == 0 ? L("Thử cử chỉ") : fingerName(m.count)
-    if last.stringValue != m.last { last.stringValue = m.last }
-    if detail.stringValue != m.detail { detail.stringValue = m.detail }
+    last.stringValue = m.last
+    if m.devices < 1 {
+      detail.stringValue = L("Chưa kết nối") + " · " + L("Cài đặt") + " → " + L("Kết nối lại")
+    } else if m.conflict {
+      detail.stringValue = L("Thoát Multitouch để tránh chạy lệnh hai lần.")
+    } else if !m.trusted {
+      detail.stringValue = L(m.hasAX ? "Thiếu quyền gửi phím." : "Thiếu quyền Trợ năng.")
+    } else {
+      detail.stringValue = m.detail
+    }
     enable.state = m.live ? .on : .off
     enable.isEnabled = ready || m.live
-    login.state = m.login ? .on : .off
     access.isHidden = m.trusted
-    state.textColor = ready ? .secondaryLabelColor : .systemOrange
-    if m.devices < 1 {
-      state.stringValue = L("Chưa có trackpad. Nhấn ↻ để kết nối lại.")
-    } else if m.conflict {
-      state.stringValue = L("Thoát Multitouch để tránh chạy lệnh hai lần.")
-    } else if !m.trusted {
-      state.stringValue = m.hasAX ? L("Thiếu quyền gửi phím.") : L("Thiếu quyền Trợ năng.")
-    } else {
-      state.stringValue =
-        m.live
-        ? L("Thử tại đây. Chuyển sang ứng dụng khác để thực thi.")
-        : L("Chế độ thử · Không gửi lệnh.")
-    }
   }
-  @objc private func populate() {
-    for v in rows { v.removeFromSuperview() }
-    rows.removeAll()
+  private func populate() {
+    guard let scroll = list else { return }
+    let offset = scroll.contentView.bounds.origin
+    let doc = RuleList()
     keys.removeAll()
-    let n = fingers.selectedSegment + 1
-    let web = scope.selectedSegment == 1
-    view.fingers = n
-    view.needsDisplay = true
-    motions =
-      n == 1 ? [.corner] : Motion.allCases.filter { $0 != .corner && ($0 != .tail || n == 4) }
-    view.rowCount = motions.count
-    hint.stringValue =
-      n == 1
-      ? L("Chạm nhanh ở góc trên bên phải.")
-      : n == 4
-        ? L("Đặt 4 ngón, nhấc 3 ngón rồi vuốt ngón còn lại xuống.")
-        : (web
-          ? L("↳ Dùng thao tác chung. Nhấn giữ từ 0,55 giây.")
-          : L("Thả tay để thực hiện. Nhấn giữ từ 0,55 giây."))
-    for (i, motion) in motions.enumerated() {
-      let base = key(n, motion)
-      let k = (web ? "web-" : "") + base
-      let y = 143 + 42 * i
-      let fallback = m.rules[base] ?? 0
-      let a = m.rules[k] ?? fallback
-      keys.append(k)
-      let icon = NSImageView()
-      icon.image = NSImage(
-        systemSymbolName: motion.icon, accessibilityDescription: L(motion.rawValue))
-      icon.contentTintColor =
-        a == 0
-        ? .secondaryLabelColor
-        : NSColor(name: nil) { a in
-          a.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
-            ? NSColor(srgbRed: 0.72, green: 0.66, blue: 1, alpha: 1) : .systemIndigo
+    for n in 1...5 {
+      for motion in available(n) {
+        for web in [false, true] {
+          let k = (web ? "web-" : "") + key(n, motion)
+          guard let a = m.rules[k], actions.indices.contains(a), a > 0 || web else { continue }
+          let y = 37 * keys.count
+          func text(_ title: String, _ x: Int, _ width: Int, _ font: CGFloat = 12) -> NSTextField {
+            let l = NSTextField(labelWithString: title)
+            l.font = .systemFont(ofSize: font, weight: .medium)
+            l.frame = NSRect(x: x, y: y + 10, width: width, height: 21)
+            l.toolTip = title
+            doc.addSubview(l)
+            return l
+          }
+          text(fingerName(n), 12, 64).textColor = .secondaryLabelColor
+          let icon = NSImageView()
+          icon.image = NSImage(systemSymbolName: motion.icon, accessibilityDescription: nil)
+          icon.contentTintColor = .systemIndigo
+          icon.frame = NSRect(x: 73, y: y + 8, width: 19, height: 20)
+          doc.addSubview(icon)
+          _ = text(L(motion.rawValue), 98, 123, 13)
+          text(web ? "Safari / Chrome" : L("Mọi ứng dụng"), 226, 114).textColor =
+            .secondaryLabelColor
+          let popup = ActionMenu(frame: .zero, pullsDown: false)
+          popup.configured = a != 0
+          popup.setAccessibilityLabel(
+            fingerName(n) + " " + L(motion.rawValue)
+              + (web ? " Safari / Chrome" : " " + L("Mọi ứng dụng")))
+          if web {
+            popup.addItem(withTitle: L("Tắt cho trình duyệt"))
+            popup.lastItem?.tag = 0
+          }
+          for i in 1..<actions.count {
+            popup.addItem(withTitle: L(actions[i].0))
+            popup.lastItem?.tag = i
+          }
+          popup.menu?.addItem(.separator())
+          popup.addItem(withTitle: L("Xoá quy tắc"))
+          popup.lastItem?.tag = -1
+          popup.selectItem(withTag: a)
+          popup.tag = keys.count
+          keys.append(k)
+          popup.target = self
+          popup.action = #selector(change(_:))
+          popup.frame = NSRect(x: 338, y: y + 2, width: a == 25 ? 142 : 253, height: 32)
+          doc.addSubview(popup)
+          if a == 25 {
+            let r = Recorder()
+            r.bezelStyle = .rounded
+            r.recordedTitle = m.shortcuts[k]?.label ?? L("Ghi phím")
+            r.title = r.recordedTitle
+            r.save = { [weak self] shortcut in self?.m.shortcuts[k] = shortcut }
+            r.frame = NSRect(x: 481, y: y + 3, width: 112, height: 31)
+            doc.addSubview(r)
+          }
         }
-      add(icon, 314, y + 4, 26, 24)
-      rows.append(icon)
-      rows.append(label(L(motion.rawValue), 350, y + 8, 160, 24, 13, .medium))
-      if m.rules[k] == 25 {
-        let r = Recorder()
-        r.bezelStyle = .rounded
-        r.recordedTitle = m.shortcuts[k]?.label ?? L("Ghi phím")
-        r.title = r.recordedTitle
-        r.save = { [weak self] shortcut in self?.m.shortcuts[k] = shortcut }
-        add(r, 508, y, 108, 32)
-        rows.append(r)
       }
-      let popup = ActionMenu(frame: .zero, pullsDown: false)
-      popup.configured = a != 0
-      popup.setAccessibilityLabel(L(motion.rawValue))
-      if web {
-        popup.addItem(withTitle: "↳ " + L(actions[fallback].0))
-        popup.lastItem?.tag = -1
-      }
-      for (index, action) in actions.enumerated() {
-        popup.addItem(withTitle: L(action.0))
-        popup.lastItem?.tag = index
-      }
-      popup.selectItem(withTag: m.rules[k] ?? (web ? -1 : 0))
-      popup.tag = i
-      popup.target = self
-      popup.action = #selector(change(_:))
-      add(popup, 620, y, 247, 32)
-      rows.append(popup)
     }
+    doc.count = keys.count
+    doc.frame = NSRect(x: 0, y: 0, width: 604, height: max(296, 37 * keys.count))
+    if keys.isEmpty {
+      let empty = NSTextField(labelWithString: L("Chưa có cử chỉ"))
+      empty.alignment = .center
+      empty.frame = NSRect(x: 0, y: 132, width: 604, height: 30)
+      doc.addSubview(empty)
+    }
+    scroll.documentView = doc
+    scroll.contentView.scroll(to: NSPoint(x: 0, y: min(offset.y, max(0, doc.frame.height - 296))))
   }
   @objc private func change(_ popup: NSPopUpButton) {
-    let value = popup.selectedTag()
-    m.rules[keys[popup.tag]] = value == -1 ? nil : value
+    save(keys[popup.tag], popup.selectedTag())
     populate()
   }
   @objc private func reconnect() { rescan?() }
@@ -381,6 +426,7 @@ final class Settings: NSObject, NSWindowDelegate {
       }
     } catch { m.detail = error.localizedDescription }
     m.login = SMAppService.mainApp.status == .enabled
+    login.state = m.login ? .on : .off
     if SMAppService.mainApp.status == .requiresApproval {
       SMAppService.openSystemSettingsLoginItems()
     }
@@ -401,7 +447,7 @@ final class Settings: NSObject, NSWindowDelegate {
     m.sensitivity = 0.105
     m.live = false
     threshold.doubleValue = m.sensitivity
-    populate()
+    layout(.options)
     update()
   }
 }

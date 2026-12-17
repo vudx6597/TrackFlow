@@ -9,7 +9,7 @@ Tiện ích trên thanh menu macOS để đổi tab, điều khiển cửa sổ 
 ## Cài đặt
 
 1. [Tải bản Apple Silicon](https://github.com/vudx6597/TrackFlow/releases/latest), giải nén và kéo TrackFlow.app vào Ứng dụng. Bản phát hành dành cho macOS 14 trở lên, ký ad hoc và chưa được Apple công chứng. Nếu macOS chặn, bạn có thể [tự biên dịch](../README.md#build-from-source).
-2. Mở TrackFlow. Bấm biểu tượng bàn tay trên thanh menu để mở lại cài đặt. Chọn ngôn ngữ ở góc dưới bên trái.
+2. Mở TrackFlow. Bấm biểu tượng bàn tay trên thanh menu để mở lại cài đặt. Vào **Cài đặt → Ngôn ngữ** để đổi ngôn ngữ.
 3. Thoát Multitouch nếu đang chạy. Vào **Cài đặt hệ thống → Quyền riêng tư & Bảo mật → Trợ năng** và bật TrackFlow. Nếu quyền chưa có hiệu lực, thoát rồi mở lại app.
 4. Thử tại vùng xem trước. Bật **Thực thi cử chỉ** rồi chuyển sang Safari hoặc Chrome có hai tab trống. Thả tay để thực hiện.
 
@@ -24,9 +24,9 @@ Tiện ích trên thanh menu macOS để đổi tab, điều khiển cửa sổ 
 | Chạm bốn ngón | Bật/tắt toàn màn hình | Bật/tắt toàn màn hình |
 | Đặt bốn ngón, nhấc ba rồi vuốt ngón còn lại xuống | **Thoát ứng dụng dưới con trỏ** | — |
 
-**Lưu ý** Hai thao tác in đậm có thể thoát cả ứng dụng, kể cả khi con trỏ nằm trên cửa sổ khác. Chọn **Không gán** ở từng quy tắc để tắt. Dấu ↳ áp dụng quy tắc chung.
+**Lưu ý** Hai thao tác in đậm có thể thoát cả ứng dụng, kể cả khi con trỏ nằm trên cửa sổ khác. Chọn **Xoá quy tắc** để gỡ từng lệnh thoát. Quy tắc riêng cho Safari và Chrome được ưu tiên. Chọn **Tắt cho trình duyệt** để chặn quy tắc chung trong hai trình duyệt này.
 
-Chọn nhóm 1–5 ngón rồi chọn phạm vi. Để ghi phím riêng, chọn **Phím tắt riêng → Ghi phím** và nhấn tổ hợp có phím bổ trợ. Giữ từ 0,55 giây để nhận thao tác nhấn giữ. Thay đổi được lưu tự động.
+Bấm **Thêm cử chỉ**, chọn số ngón, cử chỉ, ứng dụng và thao tác. Bấm **Thêm** để lưu. Để ghi phím riêng, chọn **Phím tắt riêng → Ghi phím** và nhấn tổ hợp có phím bổ trợ. Giữ từ 0,55 giây để nhận thao tác nhấn giữ. Thay đổi được lưu tự động.
 
 Nếu cử chỉ trùng với macOS, đổi một trong hai cấu hình. Dùng **Kết nối lại** nếu trackpad ngừng phản hồi. App xử lý cục bộ, dùng framework riêng của macOS và đã thử trên trackpad tích hợp với macOS 26.7.3. Chưa xác minh trackpad rời.
 

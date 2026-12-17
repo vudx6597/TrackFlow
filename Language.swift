@@ -26,6 +26,17 @@ enum Language {
     return result
   }()
   static let table = """
+    Cài đặt|Settings|设置|設定
+    Xong|Done|完成|完了
+    Cử chỉ|Gesture|手势|ジェスチャ
+    Thao tác|Action|操作|アクション
+    Thêm cử chỉ|Add gesture|添加手势|ジェスチャを追加
+    Thêm|Add|添加|追加
+    Xoá quy tắc|Remove rule|删除规则|ルールを削除
+    Chọn cử chỉ để thêm hoặc thay thế.|Choose a gesture to add or replace.|选择要添加或替换的手势。|追加または変更するジェスチャを選びます。
+    Chưa có cử chỉ|No gestures yet|暂无手势|ジェスチャがありません
+    Tắt cho trình duyệt|Disable in browsers|在浏览器中停用|ブラウザで無効化
+    Quy tắc riêng được ưu tiên trong Safari và Chrome.|Browser rules take priority in Safari and Chrome.|Safari 和 Chrome 优先使用浏览器规则。|Safari と Chrome では個別のルールが優先されます。
     Cài đặt TrackFlow…|TrackFlow Settings…|TrackFlow 设置…|TrackFlow 設定…
     Thực thi cử chỉ|Enable gestures|启用手势|ジェスチャを有効にする
     Kết nối lại|Reconnect|重新连接|再接続

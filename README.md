@@ -8,7 +8,7 @@ A lightweight macOS menu bar app for trackpad gestures. Swipe with three fingers
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/en-dark.png">
-  <img src="docs/en.png" width="904" alt="TrackFlow settings showing three-finger gestures for Safari and Chrome">
+  <img src="docs/en.png" width="640" alt="TrackFlow settings showing three-finger gestures for Safari and Chrome">
 </picture>
 
 ## Get started
@@ -16,12 +16,12 @@ A lightweight macOS menu bar app for trackpad gestures. Swipe with three fingers
 The release targets **Apple silicon and macOS 14 or later**. Tested on macOS 26.7.3 with a built-in MacBook trackpad. External trackpads and other OS versions have not been verified. TrackFlow uses Apple's private MultitouchSupport framework, so a macOS update may affect compatibility.
 
 1. Download the ZIP from [Releases](https://github.com/vudx6597/TrackFlow/releases/latest), extract it and move TrackFlow.app to Applications. The binary is ad hoc signed and **not notarized**. If macOS blocks it, you can inspect and build the source locally instead.
-2. Launch TrackFlow. Click the hand in the menu bar to reopen settings. Choose your language at the bottom left.
+2. Launch TrackFlow. Click the hand in the menu bar to reopen settings. Choose Settings → Language.
 3. Try gestures in the preview. No action is sent while the settings window is active. Quit Multitouch if it is running, as TrackFlow pauses actions to prevent duplicates.
 4. In **System Settings → Privacy & Security → Accessibility**, allow TrackFlow to send shortcuts and interact with windows. If needed, quit and reopen TrackFlow.
 5. Review the defaults below, then switch on **Enable gestures**. Start with two blank tabs in Safari or Chrome. Lift your fingers to trigger the action.
 
-> **Two defaults can quit an entire app.** The target is the app under the pointer, which may differ from the frontmost app. To disable them, choose **Unassigned** for the three-finger downward swipe in All apps and for the four-to-one gesture in Safari / Chrome.
+> **Two defaults can quit an entire app.** The target is the app under the pointer, which may differ from the frontmost app. To disable them, choose **Remove rule** for the three-finger downward swipe in All apps and for the four-to-one gesture in Safari / Chrome.
 
 ## Default gestures
 
@@ -37,9 +37,9 @@ The release targets **Apple silicon and macOS 14 or later**. Tested on macOS 26.
 
 ## Customize
 
-- Choose **1–5 fingers**, then **All apps** or **Safari / Chrome**. A browser action overrides the general rule. **↳** inherits the general action. **Unassigned** explicitly disables it.
+- Choose **Add gesture**, pick **1–5 fingers** and a motion, then **All apps** or **Safari / Chrome**. A browser action overrides the general rule. Use **Disable in browsers** to block the general action in Safari and Chrome. **Remove rule** removes an override and restores any general rule.
 - One finger supports a top-right tap. Two to five fingers support taps, holds, swipes, pinch and spread. Hold for at least 0.55 seconds. **Swipe distance** adjusts the movement threshold.
-- Select **Custom shortcut**, press **Record** and enter a combination with a modifier. Escape cancels recording. Changes save automatically.
+- Select **Custom shortcut** on a row, press **Record** and enter a combination with a modifier. Escape cancels recording. Changes save automatically.
 - TrackFlow does not suppress macOS gestures. If both actions run, change one mapping in TrackFlow or in System Settings → Trackpad. **Reset** restores the defaults, clears custom shortcuts and turns off execution.
 - When the hand icon remains but gestures stop, use **Reconnect**. If the preview works but shortcuts do not, check Accessibility and the active app. Shortcuts depend on the receiving app and keyboard layout.
 
