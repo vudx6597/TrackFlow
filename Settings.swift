@@ -34,7 +34,7 @@ private final class Canvas: NSView {
     box(
       NSRect(x: 300, y: 136, width: 580, height: 42 * rowCount + 4), 15, color(0xffffff, 0x22232c),
       line)
-    for i in 1..<rowCount {
+    for i in 1..<max(rowCount, 1) {
       line.setFill()
       NSRect(x: 348, y: 138 + 42 * i, width: 515, height: 1).fill()
     }
@@ -299,11 +299,11 @@ final class Settings: NSObject, NSWindowDelegate {
     keys.removeAll()
     let n = fingers.selectedSegment + 1
     let web = scope.selectedSegment == 1
-    view.rowCount = motions.count
     view.fingers = n
     view.needsDisplay = true
     motions =
       n == 1 ? [.corner] : Motion.allCases.filter { $0 != .corner && ($0 != .tail || n == 4) }
+    view.rowCount = motions.count
     hint.stringValue =
       n == 1
       ? L("Chạm nhanh ở góc trên bên phải.")

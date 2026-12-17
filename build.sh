@@ -11,8 +11,8 @@ cat > "$app/Info.plist" <<PLIST
 <key>CFBundleExecutable</key><string>TrackFlow</string>
 <key>CFBundleIdentifier</key><string>${TRACKFLOW_BUNDLE_ID:-io.github.vudx6597.TrackFlow}</string>
 <key>CFBundlePackageType</key><string>APPL</string>
-<key>CFBundleVersion</key><string>1</string>
-<key>CFBundleShortVersionString</key><string>1.0.0</string>
+<key>CFBundleVersion</key><string>2</string>
+<key>CFBundleShortVersionString</key><string>1.0.1</string>
 <key>CFBundleIconFile</key><string>TrackFlow</string>
 <key>CFBundleLocalizations</key><array><string>en</string><string>vi</string><string>zh-Hans</string><string>ja</string></array>
 <key>LSUIElement</key><true/>

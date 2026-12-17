@@ -21,6 +21,9 @@ import AppKit
         let w = panel!.window
         w.makeKeyAndOrderFront(nil)
         let v = w.contentView!
+        w.display()
+        RunLoop.main.run(until: Date().addingTimeInterval(0.2))
+        precondition(v.subviews.compactMap { $0 as? NSPopUpButton }.count == 9)
         for (index, code) in codes.enumerated() {
           let language = v.subviews.compactMap { $0 as? NSPopUpButton }.first!
           language.selectItem(at: index)
@@ -32,6 +35,7 @@ import AppKit
               segments[0].selectedSegment = n - 1
               segments[1].selectedSegment = b
               segments[0].sendAction(segments[0].action, to: segments[0].target)
+              w.display()
               let menus = v.subviews.compactMap { $0 as? NSPopUpButton }.dropFirst()
               precondition(menus.count == (n == 1 ? 1 : n == 4 ? 9 : 8))
               precondition(menus.allSatisfy { $0.numberOfItems == 28 + b })
