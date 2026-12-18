@@ -115,7 +115,10 @@ static bool wanted(void *device, int count, double x, double y) {
   atomic_store(&sequence[slot], 17);
   return true;
 }
-void setInterest(int mask, int preview) { configurePad(mask, preview, .105); }
+// Keeps the current swipe distance.
+void setInterest(int mask, int preview) {
+  configurePad(mask, preview, threshold);
+}
 void configurePad(int mask, int preview, double distance) {
   os_unfair_lock_lock(&streamLock);
   threshold = distance;

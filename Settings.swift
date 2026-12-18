@@ -27,7 +27,7 @@ private final class Canvas: Flipped {
     color(0xf6f7fb, 0x18191f).setFill()
     bounds.fill()
     box(
-      NSRect(x: 16, y: 140, width: 608, height: 330), 14, color(0xffffff, 0x23242b),
+      NSRect(x: 16, y: 140, width: 608, height: bounds.height - 190), 14, color(0xffffff, 0x23242b),
       color(0xe0e1e9, 0x353640))
     if table {
       color(0xe0e1e9, 0x353640).setFill()
@@ -101,9 +101,14 @@ private final class ActionMenu: NSPopUpButton {
     arrow.stroke()
   }
 }
+private let windowHeight = 640
+private let footerY = windowHeight - 41
+private let listHeight = windowHeight - 224
+private let rowHeight = 37
+
 final class Settings: NSObject, NSWindowDelegate {
   let window = NSWindow(
-    contentRect: NSRect(x: 0, y: 0, width: 640, height: 520),
+    contentRect: NSRect(x: 0, y: 0, width: 640, height: windowHeight),
     styleMask: [.titled, .closable, .miniaturizable], backing: .buffered, defer: false)
   private let view = Canvas()
   var rescan: (() -> Void)?
@@ -112,13 +117,18 @@ final class Settings: NSObject, NSWindowDelegate {
   private var count: NSTextField!, last: NSTextField!, detail: NSTextField!, device: NSTextField!
   private var enable: NSSwitch!, login: NSSwitch!, access: NSButton!
   private var threshold: NSSlider!
-  private var language: NSPopUpButton!
-  private var fingers: NSPopUpButton!, scope: NSPopUpButton!, motion: NSPopUpButton!,
+  private var confirm: NSSwitch!, feedback: NSSwitch!
+  private var protected: NSPopUpButton!
+  // Internal so the settings test can drive the forms.
+  var language: NSPopUpButton!
+  var fingers: NSPopUpButton!, scope: NSPopUpButton!, motion: NSPopUpButton!,
     action: NSPopUpButton!
-  private var hint: NSTextField!
-  private var list: NSScrollView?
+  private(set) var list: NSScrollView?
+  private var hint: NSTextField!, overlap: NSTextField!
+  private var overlapRow: NSGridRow?
   private var keys = [String]()
   private var motions = [Motion]()
+  private var lastScope = 0
   enum Page { case main, options, add }
   private var page = Page.main
   init(_ close: @escaping () -> Void) {
@@ -130,6 +140,7 @@ final class Settings: NSObject, NSWindowDelegate {
     window.contentView = view
     window.center()
     m.refresh()
+    m.systemConflicts = systemGestureConflicts()
     m.login = SMAppService.mainApp.status == .enabled
     m.changed = { [weak self] in self?.update() }
     layout(.main)
@@ -144,7 +155,7 @@ final class Settings: NSObject, NSWindowDelegate {
     count.alignment = .center
     count.textColor = .white
     label("TrackFlow", 200, 17, 161, 29, 22, .bold)
-    device = label("", 201, 51, 256, 21, 12, .medium)
+    device = label("", 201, 51, 200, 21, 12, .medium)
     enable = control(L("Thực thi cử chỉ"), 565, 20, #selector(toggle))
     let caption = label(L("Thực thi cử chỉ"), 362, 25, 192, 24, 12, .medium)
     caption.alignment = .right
@@ -159,116 +170,399 @@ final class Settings: NSObject, NSWindowDelegate {
     }
     update()
   }
+
+  // MARK: Building blocks
+
   private func control(_ text: String, _ x: Int, _ y: Int, _ selector: Selector) -> NSSwitch {
+    let toggle = makeSwitch(text, selector)
+    add(toggle, x, y, 44, 26)
+    return toggle
+  }
+  private func makeSwitch(_ text: String, _ selector: Selector) -> NSSwitch {
     let toggle = NSSwitch()
     toggle.target = self
     toggle.action = selector
     toggle.setAccessibilityLabel(text)
-    add(toggle, x, y, 44, 26)
     return toggle
   }
-  private func menu(_ title: String, _ names: [String], _ y: Int) -> NSPopUpButton {
-    label(title, 39, y + 7, 232, 23, 13, .medium)
-    let popup = ActionMenu(frame: .zero, pullsDown: false)
-    popup.addItems(withTitles: names)
-    popup.setAccessibilityLabel(title)
-    add(popup, 279, y, 321, 32)
-    return popup
+  private func caption(_ text: String, _ size: CGFloat = 13, _ weight: NSFont.Weight = .medium)
+    -> NSTextField
+  {
+    let l = NSTextField(wrappingLabelWithString: text)
+    l.font = .systemFont(ofSize: size, weight: weight)
+    l.preferredMaxLayoutWidth = 230
+    l.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+    return l
   }
+  private func note(_ text: String) -> NSTextField {
+    let l = caption(text, 12, .regular)
+    l.textColor = .secondaryLabelColor
+    l.preferredMaxLayoutWidth = 560
+    return l
+  }
+  private func popup(_ title: String, _ names: [String], _ selector: Selector? = nil)
+    -> NSPopUpButton
+  {
+    let p = ActionMenu(frame: .zero, pullsDown: false)
+    p.addItems(withTitles: names)
+    p.setAccessibilityLabel(title)
+    p.target = self
+    p.action = selector
+    p.translatesAutoresizingMaskIntoConstraints = false
+    p.heightAnchor.constraint(equalToConstant: 32).isActive = true
+    p.widthAnchor.constraint(equalToConstant: 300).isActive = true
+    return p
+  }
+  private func makeButton(_ text: String, _ selector: Selector) -> NSButton {
+    let b = NSButton(title: text, target: self, action: selector)
+    b.bezelStyle = .rounded
+    return b
+  }
+  private func buttons(_ items: [NSButton]) -> NSStackView {
+    let stack = NSStackView(views: items)
+    stack.orientation = .horizontal
+    stack.distribution = .fillEqually
+    stack.spacing = 8
+    return stack
+  }
+  private enum Row {
+    case pair(NSView, NSView, trailing: Bool)
+    case wide(NSView)
+  }
+  /// Lays out label/control rows in the card with Auto Layout, so translated
+  /// text wraps instead of being clipped.
+  private func form(_ rows: [Row], top: CGFloat) {
+    let grid = NSGridView(numberOfColumns: 2, rows: 0)
+    grid.translatesAutoresizingMaskIntoConstraints = false
+    grid.rowSpacing = 12
+    grid.columnSpacing = 16
+    grid.rowAlignment = .none
+    grid.column(at: 1).xPlacement = .trailing
+    for row in rows {
+      switch row {
+      case .pair(let left, let right, let trailing):
+        let r = grid.addRow(with: [left, right])
+        r.yPlacement = .center
+        if !trailing { grid.cell(for: right)?.xPlacement = .fill }
+      case .wide(let view):
+        let r = grid.addRow(with: [view, NSGridCell.emptyContentView])
+        r.mergeCells(in: NSRange(location: 0, length: 2))
+        grid.cell(for: view)?.xPlacement = .fill
+        if view === overlap { overlapRow = r }
+      }
+    }
+    view.addSubview(grid)
+    NSLayoutConstraint.activate([
+      grid.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 38),
+      grid.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -38),
+      grid.topAnchor.constraint(equalTo: view.topAnchor, constant: top),
+      grid.bottomAnchor.constraint(
+        lessThanOrEqualTo: view.topAnchor, constant: CGFloat(footerY - 12)),
+    ])
+  }
+
+  // MARK: Pages
+
   private func rulesPage() {
     for (text, x) in [("Cử chỉ", 32), ("Ứng dụng", 245), ("Thao tác", 360)] {
-      label(L(text), x, 149, 170, 21, 12, .semibold).textColor = .secondaryLabelColor
+      label(L(text), x, 149, 110, 21, 12, .semibold).textColor = .secondaryLabelColor
     }
     let scroll = NSScrollView()
     scroll.drawsBackground = false
     scroll.hasVerticalScroller = true
     scroll.autohidesScrollers = true
     scroll.scrollerStyle = .overlay
-    add(scroll, 18, 173, 604, 296)
+    add(scroll, 18, 173, 604, listHeight)
     list = scroll
     populate()
-    let options = button(L("Cài đặt"), 11, 479, 126, #selector(optionsPageButton))
+    let options = button(L("Cài đặt"), 11, footerY, 126, #selector(optionsPageButton))
     options.image = NSImage(systemSymbolName: "gearshape", accessibilityDescription: nil)
     options.imagePosition = .imageLeading
-    label("✓  " + L("Tự động lưu"), 151, 488, 271, 21, 12).textColor = .secondaryLabelColor
-    let plus = button("＋ " + L("Thêm cử chỉ"), 450, 479, 180, #selector(addPageButton))
+    label("✓  " + L("Tự động lưu"), 151, footerY + 9, 271, 21, 12).textColor =
+      .secondaryLabelColor
+    let plus = button("＋ " + L("Thêm cử chỉ"), 450, footerY, 180, #selector(addPageButton))
     plus.bezelColor = .systemIndigo
   }
   private func optionsPage() {
-    label(L("Cài đặt"), 38, 154, 270, 29, 18, .bold)
-    language = menu(L("Ngôn ngữ"), Language.names, 197)
+    language = popup(L("Ngôn ngữ"), Language.names, #selector(changeLanguage))
     language.selectItem(at: Language.current)
-    language.target = self
-    language.action = #selector(changeLanguage)
-    label(L("Mở khi đăng nhập"), 39, 253, 330, 23, 13, .medium)
-    login = control(L("Mở khi đăng nhập"), 555, 248, #selector(startup))
+    login = makeSwitch(L("Mở khi đăng nhập"), #selector(startup))
     login.state = m.login ? .on : .off
-    label(L("Quãng vuốt"), 39, 301, 201, 25, 13, .medium)
-    label(L("Ngắn"), 280, 301, 58, 22, 12)
-    label(L("Dài"), 561, 301, 51, 22, 12)
     threshold = NSSlider(
       value: m.sensitivity, minValue: 0.045, maxValue: 0.22, target: self,
       action: #selector(distance))
     threshold.setAccessibilityLabel(L("Quãng vuốt"))
     threshold.isContinuous = false
-    add(threshold, 326, 294, 222, 29)
-    label(L("Thả tay để thực hiện. Nhấn giữ từ 0,55 giây."), 39, 344, 554, 45, 12).textColor =
-      .secondaryLabelColor
-    button(L("Cài đặt Trackpad"), 30, 401, 194, #selector(system))
-    button(L("Kết nối lại"), 230, 401, 164, #selector(reconnect))
-    button(L("Đặt lại…"), 442, 401, 166, #selector(reset))
-    button(L("Xong"), 500, 479, 130, #selector(back)).keyEquivalent = "\r"
+    let short = caption(L("Ngắn"), 12, .regular), long = caption(L("Dài"), 12, .regular)
+    let slider = NSStackView(views: [short, threshold, long])
+    slider.spacing = 8
+    slider.widthAnchor.constraint(equalToConstant: 300).isActive = true
+    confirm = makeSwitch(L("Xác nhận trước khi thoát ứng dụng"), #selector(toggleConfirm))
+    confirm.state = m.confirmQuit ? .on : .off
+    feedback = makeSwitch(L("Hiện thông báo khi thực hiện"), #selector(toggleFeedback))
+    feedback.state = m.feedback ? .on : .off
+    protected = NSPopUpButton(frame: .zero, pullsDown: true)
+    protected.setAccessibilityLabel(L("Không bao giờ thoát"))
+    protected.target = self
+    protected.action = #selector(changeProtected)
+    protected.widthAnchor.constraint(equalToConstant: 300).isActive = true
+    fillProtected()
+    form(
+      [
+        .pair(caption(L("Ngôn ngữ")), language, trailing: true),
+        .pair(caption(L("Mở khi đăng nhập")), login, trailing: true),
+        .pair(caption(L("Quãng vuốt")), slider, trailing: true),
+        .pair(caption(L("Xác nhận trước khi thoát ứng dụng")), confirm, trailing: true),
+        .pair(caption(L("Hiện thông báo khi thực hiện")), feedback, trailing: true),
+        .pair(caption(L("Không bao giờ thoát")), protected, trailing: true),
+        .wide(note(L("Thả tay để thực hiện. Nhấn giữ từ 0,55 giây."))),
+        .wide(
+          buttons([
+            makeButton(L("Cài đặt Trackpad"), #selector(system)),
+            makeButton(L("Kết nối lại"), #selector(reconnect)),
+            makeButton(L("Đặt lại…"), #selector(reset)),
+          ])),
+        .wide(
+          buttons([
+            makeButton(L("Xuất cấu hình…"), #selector(exportConfig)),
+            makeButton(L("Nhập cấu hình…"), #selector(importConfig)),
+            makeButton(L("Sao chép chẩn đoán"), #selector(copyDiagnostics)),
+          ])),
+      ], top: 158)
+    button(L("Xong"), 500, footerY, 130, #selector(back)).keyEquivalent = "\r"
   }
   private func addPage() {
-    label(L("Chọn cử chỉ để thêm hoặc thay thế."), 39, 155, 546, 30, 16, .semibold)
-    fingers = menu(L("Số ngón"), (1...5).map(fingerName), 198)
+    let title = caption(L("Chọn cử chỉ để thêm hoặc thay thế."), 16, .semibold)
+    title.preferredMaxLayoutWidth = 560
+    fingers = popup(L("Số ngón"), (1...5).map(fingerName), #selector(updateMotions))
     fingers.selectItem(at: 2)
-    fingers.target = self
-    fingers.action = #selector(updateMotions)
-    motion = menu(L("Cử chỉ"), [], 241)
-    scope = menu(L("Ứng dụng"), [L("Mọi ứng dụng"), "Safari / Chrome"], 284)
-    action = menu(L("Thao tác"), actions.map { L($0.0) }, 327)
+    motion = popup(L("Cử chỉ"), [], #selector(updateHint))
+    scope = popup(L("Ứng dụng"), [], #selector(changeScope))
+    fillScopes()
+    action = popup(L("Thao tác"), actions.map { L($0.name) })
     action.selectItem(at: 1)
-    hint = label("", 39, 379, 556, 34, 12)
-    hint.textColor = .secondaryLabelColor
-    label(L("Quy tắc riêng được ưu tiên trong Safari và Chrome."), 39, 419, 555, 35, 12).textColor =
-      .secondaryLabelColor
+    hint = note("")
+    overlap = note("")
+    overlap.textColor = .systemOrange
+    form(
+      [
+        .wide(title),
+        .pair(caption(L("Số ngón")), fingers, trailing: true),
+        .pair(caption(L("Cử chỉ")), motion, trailing: true),
+        .pair(caption(L("Ứng dụng")), scope, trailing: true),
+        .pair(caption(L("Thao tác")), action, trailing: true),
+        .wide(hint),
+        .wide(overlap),
+        .wide(note(L("Quy tắc cho từng ứng dụng được ưu tiên, sau đó đến trình duyệt."))),
+      ], top: 156)
     updateMotions()
-    button(L("Huỷ"), 11, 479, 114, #selector(back)).keyEquivalent = "\u{1b}"
-    button(L("Thêm"), 500, 479, 130, #selector(commitRule)).keyEquivalent = "\r"
+    button(L("Huỷ"), 11, footerY, 114, #selector(back)).keyEquivalent = "\u{1b}"
+    button(L("Thêm"), 500, footerY, 130, #selector(commitRule)).keyEquivalent = "\r"
   }
+
+  // MARK: Add form
+
   private func available(_ n: Int) -> [Motion] {
     n == 1 ? [.corner] : Motion.allCases.filter { $0 != .corner && ($0 != .tail || n == 4) }
+  }
+  /// All apps, browsers, apps with rules or running, then a file picker.
+  private func fillScopes() {
+    scope.removeAllItems()
+    func item(_ title: String, _ id: String, _ image: NSImage? = nil) {
+      scope.addItem(withTitle: title)
+      scope.lastItem?.representedObject = id
+      image?.size = NSSize(width: 16, height: 16)
+      scope.lastItem?.image = image
+    }
+    item(L("Mọi ứng dụng"), "")
+    item(L("Trình duyệt"), browserScope)
+    var apps = Set(m.rules.keys.compactMap { parseRule($0)?.scope })
+    apps.subtract(["", browserScope])
+    for app in NSWorkspace.shared.runningApplications
+    where app.activationPolicy == .regular && app.processIdentifier != getpid() {
+      if let id = app.bundleIdentifier, id != Bundle.main.bundleIdentifier { apps.insert(id) }
+    }
+    if !apps.isEmpty { scope.menu?.addItem(.separator()) }
+    for id in apps.sorted(by: { appName($0).localizedCompare(appName($1)) == .orderedAscending }) {
+      let icon = NSWorkspace.shared.urlForApplication(withBundleIdentifier: id).map {
+        NSWorkspace.shared.icon(forFile: $0.path)
+      }
+      item(appName(id), id, icon)
+    }
+    scope.menu?.addItem(.separator())
+    item(L("Ứng dụng khác…"), "?")
+  }
+  private var selectedScope: String { scope.selectedItem?.representedObject as? String ?? "" }
+  @objc private func changeScope() {
+    guard selectedScope == "?" else {
+      lastScope = scope.indexOfSelectedItem
+      return updateHint()
+    }
+    let panel = NSOpenPanel()
+    panel.allowedContentTypes = [.application]
+    panel.directoryURL = URL(fileURLWithPath: "/Applications")
+    panel.prompt = L("Chọn")
+    guard panel.runModal() == .OK, let url = panel.url,
+      let id = Bundle(url: url)?.bundleIdentifier
+    else {
+      scope.selectItem(at: lastScope)
+      return
+    }
+    if let index = scope.itemArray.firstIndex(where: { $0.representedObject as? String == id }) {
+      scope.selectItem(at: index)
+    } else {
+      let index = scope.numberOfItems - 2
+      scope.insertItem(withTitle: url.deletingPathExtension().lastPathComponent, at: index)
+      let item = scope.item(at: index)!
+      item.representedObject = id
+      let icon = NSWorkspace.shared.icon(forFile: url.path)
+      icon.size = NSSize(width: 16, height: 16)
+      item.image = icon
+      scope.selectItem(at: index)
+    }
+    lastScope = scope.indexOfSelectedItem
+    updateHint()
   }
   @objc private func updateMotions() {
     let n = fingers.indexOfSelectedItem + 1
     motions = available(n)
     motion.removeAllItems()
-    motion.addItems(withTitles: motions.map { L($0.rawValue) })
+    motion.addItems(withTitles: motions.map { L($0.label) })
+    updateHint()
+  }
+  @objc private func updateHint() {
+    let n = fingers.indexOfSelectedItem + 1
     hint.stringValue = L(
       n == 1
         ? "Chạm nhanh ở góc trên bên phải."
-        : n == 4
+        : n == 4 && motions[motion.indexOfSelectedItem] == .tail
           ? "Đặt 4 ngón, nhấc 3 ngón rồi vuốt ngón còn lại xuống."
           : "Thả tay để thực hiện. Nhấn giữ từ 0,55 giây.")
+    let base = key(n, motions[max(0, motion.indexOfSelectedItem)])
+    let overlaps = m.systemConflicts.contains(base)
+    overlap.stringValue =
+      overlaps ? "⚠︎ " + L("Trùng với cử chỉ của macOS. Đổi một bên trong Cài đặt Trackpad.") : ""
+    overlapRow?.isHidden = !overlaps
   }
   @objc private func commitRule() {
-    let k =
-      (scope.indexOfSelectedItem == 1 ? "web-" : "")
-      + key(fingers.indexOfSelectedItem + 1, motions[motion.indexOfSelectedItem])
+    let k = ruleID(
+      fingers.indexOfSelectedItem + 1, motions[motion.indexOfSelectedItem],
+      selectedScope == "?" ? "" : selectedScope)
     save(k, action.indexOfSelectedItem)
     layout(.main)
     if let i = keys.firstIndex(of: k) {
-      list?.documentView?.scrollToVisible(NSRect(x: 0, y: i * 37, width: 550, height: 37))
+      list?.documentView?.scrollToVisible(
+        NSRect(x: 0, y: i * rowHeight, width: 550, height: rowHeight))
     }
   }
-  private func save(_ k: String, _ value: Int) {
-    if value < 0 || (value == 0 && !k.hasPrefix("web-")) {
+  /// `index` is a position in `actions`, or -1 to remove the rule.
+  private func save(_ k: String, _ index: Int) {
+    let scoped = !(parseRule(k)?.scope ?? "").isEmpty
+    if index < 0 || (index == 0 && !scoped) || !actions.indices.contains(index) {
       m.rules[k] = nil
     } else {
-      m.rules[k] = value
+      m.rules[k] = actions[index].id
     }
   }
+
+  // MARK: Options
+
+  private func fillProtected() {
+    protected.removeAllItems()
+    protected.addItem(withTitle: String(format: L("%d ứng dụng"), m.protectedApps.count))
+    for id in m.protectedApps.sorted(by: {
+      appName($0).localizedCompare(appName($1)) == .orderedAscending
+    }) {
+      protected.addItem(withTitle: appName(id))
+      protected.lastItem?.representedObject = id
+      protected.lastItem?.state = .on
+      protected.lastItem?.toolTip = L("Chọn để bỏ khỏi danh sách")
+    }
+    protected.menu?.addItem(.separator())
+    protected.addItem(withTitle: L("Thêm ứng dụng…"))
+    protected.lastItem?.tag = 1
+    protected.addItem(withTitle: L("Khôi phục danh sách mặc định"))
+    protected.lastItem?.tag = 2
+  }
+  @objc private func changeProtected() {
+    guard let item = protected.selectedItem else { return }
+    if let id = item.representedObject as? String {
+      m.protectedApps.removeAll { $0 == id }
+    } else if item.tag == 2 {
+      m.protectedApps = defaultProtectedApps
+    } else if item.tag == 1 {
+      let panel = NSOpenPanel()
+      panel.allowedContentTypes = [.application]
+      panel.allowsMultipleSelection = true
+      panel.directoryURL = URL(fileURLWithPath: "/Applications")
+      panel.prompt = L("Chọn")
+      if panel.runModal() == .OK {
+        let ids = panel.urls.compactMap { Bundle(url: $0)?.bundleIdentifier }
+        m.protectedApps += ids.filter { !m.protectedApps.contains($0) }
+      }
+    }
+    fillProtected()
+  }
+  @objc private func toggleConfirm() { m.confirmQuit = confirm.state == .on }
+  @objc private func toggleFeedback() { m.feedback = feedback.state == .on }
+  @objc private func exportConfig() {
+    let panel = NSSavePanel()
+    panel.allowedContentTypes = [.json]
+    panel.nameFieldStringValue = "TrackFlow.json"
+    guard panel.runModal() == .OK, let url = panel.url else { return }
+    let encoder = JSONEncoder()
+    encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+    do {
+      try encoder.encode(m.config).write(to: url, options: .atomic)
+      m.detail = L("Đã xuất cấu hình")
+    } catch { m.detail = error.localizedDescription }
+    update()
+  }
+  @objc private func importConfig() {
+    let panel = NSOpenPanel()
+    panel.allowedContentTypes = [.json]
+    guard panel.runModal() == .OK, let url = panel.url else { return }
+    do {
+      var config = try JSONDecoder().decode(Config.self, from: Data(contentsOf: url))
+      config.live = m.live  // importing never switches gestures on
+      m.apply(config, save: true)
+      m.detail = L("Đã nhập cấu hình")
+    } catch {
+      m.detail = L("Không đọc được tệp cấu hình")
+    }
+    layout(.options)
+  }
+  func diagnostics() -> String {
+    let info = Bundle.main.infoDictionary ?? [:]
+    var size = 0
+    sysctlbyname("hw.model", nil, &size, nil, 0)
+    var model = [CChar](repeating: 0, count: max(1, size))
+    sysctlbyname("hw.model", &model, &size, nil, 0)
+    #if arch(arm64)
+      let arch = "arm64"
+    #else
+      let arch = "x86_64"
+    #endif
+    let rules = m.rules.sorted { $0.key < $1.key }.map { "  \($0.key) → \($0.value)" }
+    return ([
+      "TrackFlow \(info["CFBundleShortVersionString"] as? String ?? "dev") (\(info["CFBundleVersion"] as? String ?? "?"))",
+      "macOS \(ProcessInfo.processInfo.operatingSystemVersionString)",
+      "Mac \(String(cString: model)) \(arch)",
+      "Trackpads \(m.devices) · \(m.store.string(forKey: "health") ?? "-")",
+      "Gestures enabled \(m.live) · Multitouch running \(m.conflict)",
+      "Swipe distance \(String(format: "%.3f", m.sensitivity)) · Language \(Language.codes[Language.current])",
+      "Confirm quit \(m.confirmQuit) · Protected \(m.protectedApps.joined(separator: ", "))",
+      "macOS gesture overlaps \(m.systemConflicts.sorted().joined(separator: ", "))",
+      "Rules",
+    ] + rules).joined(separator: "\n")
+  }
+  @objc private func copyDiagnostics() {
+    NSPasteboard.general.clearContents()
+    NSPasteboard.general.setString(diagnostics(), forType: .string)
+    m.detail = L("Đã sao chép thông tin chẩn đoán")
+    update()
+  }
+
   @objc func optionsPageButton() { layout(.options) }
   @objc func addPageButton() { layout(.add) }
   @objc func back() { layout(.main) }
@@ -286,6 +580,8 @@ final class Settings: NSObject, NSWindowDelegate {
   }
   func windowDidBecomeKey(_ notification: Notification) {
     m.refresh()
+    m.systemConflicts = systemGestureConflicts()
+    if page == .main { populate() }
     update()
   }
   private func add(_ control: NSView, _ x: Int, _ y: Int, _ w: Int, _ h: Int) {
@@ -298,6 +594,8 @@ final class Settings: NSObject, NSWindowDelegate {
   ) -> NSTextField {
     let l = NSTextField(wrappingLabelWithString: text)
     l.font = .systemFont(ofSize: size, weight: weight)
+    l.lineBreakMode = .byTruncatingTail
+    l.toolTip = text.isEmpty ? nil : text
     add(l, x, y, w, h)
     return l
   }
@@ -328,83 +626,101 @@ final class Settings: NSObject, NSWindowDelegate {
     } else {
       detail.stringValue = m.detail
     }
+    detail.toolTip = detail.stringValue
     enable.state = m.live ? .on : .off
     enable.isEnabled = ready || m.live
     access.isHidden = m.trusted
   }
+
+  // MARK: Rule list
+
   private func populate() {
     guard let scroll = list else { return }
     let offset = scroll.contentView.bounds.origin
     let doc = RuleList()
     keys.removeAll()
-    for n in 1...5 {
-      for motion in available(n) {
-        for web in [false, true] {
-          let k = (web ? "web-" : "") + key(n, motion)
-          guard let a = m.rules[k], actions.indices.contains(a), a > 0 || web else { continue }
-          let y = 37 * keys.count
-          func text(_ title: String, _ x: Int, _ width: Int, _ font: CGFloat = 12) -> NSTextField {
-            let l = NSTextField(labelWithString: title)
-            l.font = .systemFont(ofSize: font, weight: .medium)
-            l.frame = NSRect(x: x, y: y + 10, width: width, height: 21)
-            l.toolTip = title
-            doc.addSubview(l)
-            return l
-          }
-          text(fingerName(n), 12, 64).textColor = .secondaryLabelColor
-          let icon = NSImageView()
-          icon.image = NSImage(systemSymbolName: motion.icon, accessibilityDescription: nil)
-          icon.contentTintColor = .systemIndigo
-          icon.frame = NSRect(x: 73, y: y + 8, width: 19, height: 20)
-          doc.addSubview(icon)
-          _ = text(L(motion.rawValue), 98, 123, 13)
-          text(web ? "Safari / Chrome" : L("Mọi ứng dụng"), 226, 114).textColor =
-            .secondaryLabelColor
-          let popup = ActionMenu(frame: .zero, pullsDown: false)
-          popup.configured = a != 0
-          popup.setAccessibilityLabel(
-            fingerName(n) + " " + L(motion.rawValue)
-              + (web ? " Safari / Chrome" : " " + L("Mọi ứng dụng")))
-          if web {
-            popup.addItem(withTitle: L("Tắt cho trình duyệt"))
-            popup.lastItem?.tag = 0
-          }
-          for i in 1..<actions.count {
-            popup.addItem(withTitle: L(actions[i].0))
-            popup.lastItem?.tag = i
-          }
-          popup.menu?.addItem(.separator())
-          popup.addItem(withTitle: L("Xoá quy tắc"))
-          popup.lastItem?.tag = -1
-          popup.selectItem(withTag: a)
-          popup.tag = keys.count
-          keys.append(k)
-          popup.target = self
-          popup.action = #selector(change(_:))
-          popup.frame = NSRect(x: 338, y: y + 2, width: a == 25 ? 142 : 253, height: 32)
-          doc.addSubview(popup)
-          if a == 25 {
-            let r = Recorder()
-            r.bezelStyle = .rounded
-            r.recordedTitle = m.shortcuts[k]?.label ?? L("Ghi phím")
-            r.title = r.recordedTitle
-            r.save = { [weak self] shortcut in self?.m.shortcuts[k] = shortcut }
-            r.frame = NSRect(x: 481, y: y + 3, width: 112, height: 31)
-            doc.addSubview(r)
-          }
-        }
+    let order = Motion.allCases
+    func scopeRank(_ s: String) -> (Int, String) {
+      s.isEmpty ? (0, "") : s == browserScope ? (1, "") : (2, appName(s).lowercased())
+    }
+    let sorted = m.rules.keys.compactMap { k in parseRule(k).map { (k, $0) } }.sorted { a, b in
+      if a.1.fingers != b.1.fingers { return a.1.fingers < b.1.fingers }
+      let ma = order.firstIndex(of: a.1.motion)!, mb = order.firstIndex(of: b.1.motion)!
+      if ma != mb { return ma < mb }
+      return scopeRank(a.1.scope) < scopeRank(b.1.scope)
+    }
+    for (k, rule) in sorted {
+      guard let id = m.rules[k], let index = actions.firstIndex(where: { $0.id == id }) else {
+        continue
+      }
+      let scoped = !rule.scope.isEmpty
+      let y = rowHeight * keys.count
+      func text(_ title: String, _ x: Int, _ width: Int, _ font: CGFloat = 12) -> NSTextField {
+        let l = NSTextField(labelWithString: title)
+        l.font = .systemFont(ofSize: font, weight: .medium)
+        l.lineBreakMode = .byTruncatingTail
+        l.frame = NSRect(x: x, y: y + 10, width: width, height: 21)
+        l.toolTip = title
+        doc.addSubview(l)
+        return l
+      }
+      text(fingerName(rule.fingers), 12, 64).textColor = .secondaryLabelColor
+      let icon = NSImageView()
+      let overlaps = id != "none" && m.systemConflicts.contains(key(rule.fingers, rule.motion))
+      icon.image = NSImage(
+        systemSymbolName: overlaps ? "exclamationmark.triangle.fill" : rule.motion.icon,
+        accessibilityDescription: overlaps ? L("Trùng với cử chỉ của macOS.") : nil)
+      icon.contentTintColor = overlaps ? .systemOrange : .systemIndigo
+      icon.toolTip = overlaps ? L("Trùng với cử chỉ của macOS. Đổi một bên trong Cài đặt Trackpad.") : nil
+      icon.frame = NSRect(x: 73, y: y + 8, width: 19, height: 20)
+      doc.addSubview(icon)
+      _ = text(L(rule.motion.label), 98, 123, 13)
+      text(scopeName(rule.scope), 226, 108).textColor = .secondaryLabelColor
+      let popup = ActionMenu(frame: .zero, pullsDown: false)
+      popup.configured = id != "none"
+      popup.setAccessibilityLabel(
+        fingerName(rule.fingers) + " " + L(rule.motion.label) + " " + scopeName(rule.scope))
+      if scoped {
+        popup.addItem(
+          withTitle: L(rule.scope == browserScope ? "Tắt cho trình duyệt" : "Tắt cho ứng dụng này"))
+        popup.lastItem?.tag = 0
+      }
+      for i in 1..<actions.count {
+        popup.addItem(withTitle: L(actions[i].name))
+        popup.lastItem?.tag = i
+      }
+      popup.menu?.addItem(.separator())
+      popup.addItem(withTitle: L("Xoá quy tắc"))
+      popup.lastItem?.tag = -1
+      popup.selectItem(withTag: index)
+      popup.tag = keys.count
+      keys.append(k)
+      popup.target = self
+      popup.action = #selector(change(_:))
+      let custom = id == "custom"
+      popup.frame = NSRect(x: 338, y: y + 2, width: custom ? 142 : 253, height: 32)
+      doc.addSubview(popup)
+      if custom {
+        let r = Recorder()
+        r.bezelStyle = .rounded
+        r.recordedTitle = m.shortcuts[k]?.label ?? L("Ghi phím")
+        r.title = r.recordedTitle
+        r.save = { [weak self] shortcut in self?.m.shortcuts[k] = shortcut }
+        r.frame = NSRect(x: 481, y: y + 3, width: 112, height: 31)
+        doc.addSubview(r)
       }
     }
     doc.count = keys.count
-    doc.frame = NSRect(x: 0, y: 0, width: 604, height: max(296, 37 * keys.count))
+    doc.frame = NSRect(x: 0, y: 0, width: 604, height: max(listHeight, rowHeight * keys.count))
     if keys.isEmpty {
       let empty = NSTextField(labelWithString: L("Chưa có cử chỉ"))
       empty.alignment = .center
-      empty.frame = NSRect(x: 0, y: 132, width: 604, height: 30)
+      empty.frame = NSRect(x: 0, y: listHeight / 2 - 15, width: 604, height: 30)
       doc.addSubview(empty)
     }
     scroll.documentView = doc
-    scroll.contentView.scroll(to: NSPoint(x: 0, y: min(offset.y, max(0, doc.frame.height - 296))))
+    scroll.contentView.scroll(
+      to: NSPoint(x: 0, y: min(offset.y, max(0, doc.frame.height - CGFloat(listHeight)))))
   }
   @objc private func change(_ popup: NSPopUpButton) {
     save(keys[popup.tag], popup.selectedTag())
@@ -442,12 +758,9 @@ final class Settings: NSObject, NSWindowDelegate {
     alert.addButton(withTitle: L("Huỷ"))
     alert.addButton(withTitle: L("Khôi phục"))
     guard alert.runModal() == .alertSecondButtonReturn else { return }
-    m.rules = defaults
-    m.shortcuts = [:]
-    m.sensitivity = 0.105
-    m.live = false
-    threshold.doubleValue = m.sensitivity
+    var config = Config(rules: defaults)
+    config.language = Language.codes[Language.current]
+    m.apply(config, save: true)
     layout(.options)
-    update()
   }
 }

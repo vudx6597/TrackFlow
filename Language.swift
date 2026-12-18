@@ -1,7 +1,7 @@
 import Foundation
 
-// The Vietnamese keys for motions are also the on-disk rule IDs.
-// Translate only at the UI boundary so switching languages never rewrites rules.
+// Vietnamese strings are translation keys only. Rules are stored with the
+// ASCII IDs in Rules.swift, so switching languages never rewrites them.
 enum Language {
   static let codes = ["vi", "en", "zh-Hans", "ja"]
   static let names = ["Tiếng Việt", "English", "简体中文", "日本語"]
@@ -36,7 +36,6 @@ enum Language {
     Chọn cử chỉ để thêm hoặc thay thế.|Choose a gesture to add or replace.|选择要添加或替换的手势。|追加または変更するジェスチャを選びます。
     Chưa có cử chỉ|No gestures yet|暂无手势|ジェスチャがありません
     Tắt cho trình duyệt|Disable in browsers|在浏览器中停用|ブラウザで無効化
-    Quy tắc riêng được ưu tiên trong Safari và Chrome.|Browser rules take priority in Safari and Chrome.|Safari 和 Chrome 优先使用浏览器规则。|Safari と Chrome では個別のルールが優先されます。
     Cài đặt TrackFlow…|TrackFlow Settings…|TrackFlow 设置…|TrackFlow 設定…
     Thực thi cử chỉ|Enable gestures|启用手势|ジェスチャを有効にする
     Kết nối lại|Reconnect|重新连接|再接続
@@ -118,6 +117,33 @@ enum Language {
     Đã gửi %@ tới %@|Sent %@ to %@|已发送 %@ 到 %@|%@ を %@ に送信しました
     Ứng dụng|App|应用|アプリ
     Số ngón|Finger count|手指数量|指の本数
+    Trình duyệt|Browsers|浏览器|ブラウザ
+    Tắt cho ứng dụng này|Disable in this app|在此应用中停用|このアプリで無効化
+    Ứng dụng khác…|Other app…|其他应用…|その他のアプリ…
+    Chọn|Choose|选择|選択
+    Trùng với cử chỉ của macOS.|macOS also uses this gesture.|macOS 也使用此手势。|macOS もこのジェスチャを使用しています。
+    Trùng với cử chỉ của macOS. Đổi một bên trong Cài đặt Trackpad.|macOS also uses this gesture. Change one of them in Trackpad settings.|macOS 也使用此手势。请在触控板设置中更改其中一个。|macOS もこのジェスチャを使用しています。トラックパッド設定でどちらかを変更してください。
+    Quy tắc cho từng ứng dụng được ưu tiên, sau đó đến trình duyệt.|App rules take priority, then browser rules, then all apps.|优先使用应用规则，其次是浏览器规则，最后是所有应用。|アプリのルールが最優先で、次にブラウザ、最後にすべてのアプリが適用されます。
+    Xác nhận trước khi thoát ứng dụng|Confirm before quitting apps|退出应用前确认|アプリを終了する前に確認
+    Hiện thông báo khi thực hiện|Show a notice for each action|执行时显示提示|実行時に通知を表示
+    Không bao giờ thoát|Never quit|永不退出|終了しないアプリ
+    %d ứng dụng|%d apps|%d 个应用|%d 個のアプリ
+    Chọn để bỏ khỏi danh sách|Choose to remove from the list|选择以从列表中移除|選択するとリストから削除します
+    Thêm ứng dụng…|Add app…|添加应用…|アプリを追加…
+    Khôi phục danh sách mặc định|Restore default list|恢复默认列表|初期リストに戻す
+    Xuất cấu hình…|Export…|导出…|書き出す…
+    Nhập cấu hình…|Import…|导入…|読み込む…
+    Sao chép chẩn đoán|Copy diagnostics|拷贝诊断信息|診断情報をコピー
+    Đã xuất cấu hình|Settings exported|已导出设置|設定を書き出しました
+    Đã nhập cấu hình|Settings imported|已导入设置|設定を読み込みました
+    Không đọc được tệp cấu hình|This is not a TrackFlow settings file|这不是 TrackFlow 设置文件|TrackFlow の設定ファイルではありません
+    Đã sao chép thông tin chẩn đoán|Diagnostics copied. Remove anything private before sharing.|已拷贝诊断信息。分享前请删除隐私内容。|診断情報をコピーしました。共有前に個人情報を削除してください。
+    Không có ứng dụng dưới con trỏ|No app under the pointer|指针下没有应用|ポインタの下にアプリがありません
+    Đặt con trỏ trên cửa sổ đang dùng để thoát|Point at the active window to quit it|将指针放在当前窗口上才能退出|終了するには使用中のウインドウを指してください
+    %@ được bảo vệ, không thoát|%@ is protected and was not quit|%@ 受保护，未退出|%@ は保護されているため終了しません
+    Đã thoát %@|Quit %@|已退出 %@|%@ を終了しました
+    Sắp thoát %@…|Quitting %@…|即将退出 %@…|%@ を終了します…
+    Đã huỷ thoát ứng dụng|Quit cancelled|已取消退出|終了を取り消しました
     """
 }
 func L(_ key: String) -> String { Language.strings[key]?[Language.current] ?? key }

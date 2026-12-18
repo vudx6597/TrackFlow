@@ -1,5 +1,49 @@
 import AppKit
+import IOKit
 import ServiceManagement
+
+/// Rescans when a multitouch device appears or disappears, such as a Magic
+/// Trackpad connecting over Bluetooth. Events are coalesced for one second.
+final class PadWatcher {
+  private let port = IONotificationPortCreate(kIOMainPortDefault)
+  private var iterators = [io_iterator_t]()
+  private var pending: DispatchWorkItem?
+  private let onChange: () -> Void
+  init(_ onChange: @escaping () -> Void) {
+    self.onChange = onChange
+    guard let port else { return }
+    IONotificationPortSetDispatchQueue(port, .main)
+    let me = Unmanaged.passUnretained(self).toOpaque()
+    let callback: IOServiceMatchingCallback = { refcon, iterator in
+      PadWatcher.drain(iterator)
+      guard let refcon else { return }
+      Unmanaged<PadWatcher>.fromOpaque(refcon).takeUnretainedValue().schedule()
+    }
+    for type in [kIOFirstMatchNotification, kIOTerminatedNotification] {
+      var iterator: io_iterator_t = 0
+      if IOServiceAddMatchingNotification(
+        port, type, IOServiceMatching("AppleMultitouchDevice"), callback, me, &iterator)
+        == KERN_SUCCESS
+      {
+        PadWatcher.drain(iterator)  // arms the notification
+        iterators.append(iterator)
+      }
+    }
+  }
+  deinit {
+    iterators.forEach { IOObjectRelease($0) }
+    if let port { IONotificationPortDestroy(port) }
+  }
+  private static func drain(_ iterator: io_iterator_t) {
+    while case let service = IOIteratorNext(iterator), service != 0 { IOObjectRelease(service) }
+  }
+  private func schedule() {
+    pending?.cancel()
+    let work = DispatchWorkItem { [weak self] in self?.onChange() }
+    pending = work
+    DispatchQueue.main.asyncAfter(deadline: .now() + 1, execute: work)
+  }
+}
 
 @main final class Delegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
   static func main() {
@@ -13,6 +57,8 @@ import ServiceManagement
   var panel: Settings?
   var editor: Process?
   var channel: Channel?
+  var watcher: PadWatcher?
+  var relaunching = false
   let child = CommandLine.arguments.contains("--editor")
   func applicationDidFinishLaunching(_ notification: Notification) {
     signal(SIGPIPE, SIG_IGN)
@@ -20,9 +66,11 @@ import ServiceManagement
       channel = Channel(.standardInput, .standardOutput) { [weak self] line in self?.display(line) }
       panel = Settings { NSApp.terminate(nil) }
       panel?.rescan = { [weak self] in self?.channel?.send("scan") }
+      // Changes are saved here, then sent whole so the main process never
+      // reads them back from UserDefaults or writes them a second time.
       m.onEdit = { [weak self] in
-        UserDefaults.standard.synchronize()
-        self?.channel?.send("reload")
+        guard let self, let data = try? JSONEncoder().encode(self.m.config) else { return }
+        self.channel?.send("config:" + String(decoding: data, as: UTF8.self))
       }
       show()
       return
@@ -35,7 +83,9 @@ import ServiceManagement
     let menu = NSMenu()
     menu.delegate = self
     item.menu = menu
+    m.managePads = true
     m.scan()
+    watcher = PadWatcher { [weak self] in self?.scan() }
     let center = NSWorkspace.shared.notificationCenter
     center.addObserver(
       self, selector: #selector(scan), name: NSWorkspace.didWakeNotification, object: nil)
@@ -51,10 +101,39 @@ import ServiceManagement
       m.store.set(true, forKey: "welcomeSeen")
     }
     if CommandLine.arguments.contains("--request-access") && !m.trusted { m.access() }
+    // macOS posts this whenever the Accessibility list changes.
+    DistributedNotificationCenter.default().addObserver(
+      self, selector: #selector(accessibilityChanged),
+      name: NSNotification.Name("com.apple.accessibility.api"), object: nil)
+  }
+  @objc func accessibilityChanged() {
+    DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in
+      self?.checkPermission()
+      self?.m.changed?()
+    }
+  }
+  /// AXIsProcessTrusted is checked live, but macOS caches the keystroke
+  /// permission for the life of the process. After access is granted to a
+  /// running TrackFlow, relaunch once so gestures work without a manual restart.
+  func checkPermission() {
+    m.refresh()
+    guard !child, !relaunching, m.hasAX, !m.hasKeys else { return }
+    let last = m.store.double(forKey: "relaunchedAt")
+    guard Date().timeIntervalSince1970 - last > 60 else { return }
+    m.store.set(Date().timeIntervalSince1970, forKey: "relaunchedAt")
+    relaunching = true
+    let p = Process()
+    p.executableURL = URL(fileURLWithPath: "/bin/sh")
+    p.arguments = ["-c", "sleep 1; /usr/bin/open -n \"$0\" --args --settings", Bundle.main.bundlePath]
+    do { try p.run() } catch {
+      relaunching = false
+      return
+    }
+    NSApp.terminate(nil)
   }
   @objc func appChanged(_ note: Notification) {
     guard let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication,
-      ["com.brassmonkery.Multitouch", "local.multitouchlite"].contains(app.bundleIdentifier ?? "")
+      multitouchApps.contains(app.bundleIdentifier ?? "")
     else { return }
     m.refresh()
     m.changed?()
@@ -64,7 +143,7 @@ import ServiceManagement
     return false
   }
   func applicationDidBecomeActive(_ notification: Notification) {
-    m.refresh()
+    checkPermission()
     m.changed?()
   }
   func applicationWillTerminate(_ notification: Notification) {
@@ -74,7 +153,7 @@ import ServiceManagement
     }
   }
   func menuNeedsUpdate(_ menu: NSMenu) {
-    m.refresh()
+    checkPermission()
     menu.removeAllItems()
     func add(_ title: String, _ action: Selector, _ shortcut: String = "") -> NSMenuItem {
       let row = menu.addItem(withTitle: title, action: action, keyEquivalent: shortcut)
@@ -113,12 +192,7 @@ import ServiceManagement
     m.devices = state.devices
     m.last = state.last
     m.detail = state.detail
-    if m.live != state.live {
-      let old = m.onEdit
-      m.onEdit = nil
-      m.live = state.live
-      m.onEdit = old
-    }
+    if m.live != state.live { m.quietly { m.live = state.live } }
     m.changed?()
   }
   func publish() {
@@ -129,21 +203,14 @@ import ServiceManagement
     }
   }
   func command(_ cmd: String) {
-    switch cmd {
-    case "reload":
-      m.store.synchronize()
-      if Language.current != Language.preferred() {
-        Language.current = Language.preferred()
-        m.last = L("Thử vuốt ba ngón")
-        m.detail = L("Thả tay để xem kết quả")
+    if cmd.hasPrefix("config:") {
+      if let config = try? JSONDecoder().decode(Config.self, from: Data(cmd.dropFirst(7).utf8)) {
+        m.apply(config, save: false)
       }
-      m.rules = initialRules()
-      m.live = m.store.bool(forKey: "live")
-      m.sensitivity = m.store.object(forKey: "distance") as? Double ?? 0.105
-      m.shortcuts =
-        (try? JSONDecoder().decode(
-          [String: Shortcut].self, from: m.store.data(forKey: "keys") ?? Data())) ?? [:]
       publish()
+      return
+    }
+    switch cmd {
     case "scan": m.scan()
     case "eof":
       m.changed = nil

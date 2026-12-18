@@ -1,53 +1,6 @@
 import AppKit
 import ServiceManagement
 
-let actions: [(String, Int, CGEventFlags)] = [
-  ("Không gán", -1, []), ("Tab trước", 48, [.maskControl, .maskShift]),
-  ("Tab tiếp theo", 48, .maskControl),
-  ("Đóng cửa sổ", -2, []), ("Đóng tab / tài liệu", 13, .maskCommand), ("Mở tab", 17, .maskCommand),
-  ("Khôi phục tab", 17, [.maskCommand, .maskShift]), ("Quay lại", 33, .maskCommand),
-  ("Tiến tới", 30, .maskCommand),
-  ("Tải lại", 15, .maskCommand), ("Thu nhỏ cửa sổ", 46, .maskCommand),
-  ("Ẩn ứng dụng", 4, .maskCommand),
-  ("Toàn màn hình", 3, [.maskCommand, .maskControl]), ("Mission Control", 126, .maskControl),
-  ("Cửa sổ ứng dụng", 125, .maskControl),
-  ("Desktop bên trái", 123, .maskControl), ("Desktop bên phải", 124, .maskControl),
-  ("Spotlight", 49, .maskCommand),
-  ("Sao chép", 8, .maskCommand), ("Dán", 9, .maskCommand), ("Hoàn tác", 6, .maskCommand),
-  ("Phóng to", 24, .maskCommand), ("Thu nhỏ", 27, .maskCommand), ("Bấm giữa", -3, []),
-  ("Bấm phải", -4, []),
-  ("Phím tắt riêng", -5, []), ("Thanh địa chỉ · ⌘L", 37, .maskCommand),
-  ("Thoát app dưới con trỏ", -6, []),
-]
-func key(_ count: Int, _ motion: Motion) -> String { "\(count)-\(motion.rawValue)" }
-let defaults = [
-  key(3, .tap): 26, key(3, .down): 27, key(4, .tap): 12,
-  "web-" + key(1, .corner): 5, "web-" + key(3, .down): 4, "web-" + key(3, .left): 2,
-  "web-" + key(3, .right): 1, "web-" + key(4, .tail): 27,
-]
-func initialRules(_ prefs: UserDefaults = .standard) -> [String: Int] {
-  if prefs.bool(forKey: "profile2") {
-    return (prefs.dictionary(forKey: "rules") as? [String: Int] ?? defaults).mapValues {
-      actions.indices.contains($0) ? $0 : 0
-    }
-  }
-  var rules = prefs.dictionary(forKey: "rules") as? [String: Int] ?? [:]
-  for (k, v) in [key(3, .left): 1, key(3, .right): 2, key(3, .down): 3] where rules[k] == v {
-    rules[k] = nil
-  }
-  rules.merge(defaults) { old, _ in old }
-  prefs.set(rules, forKey: "rules")
-  prefs.set(true, forKey: "profile2")
-  return rules
-}
-func route(_ rules: [String: Int], _ f: Int, _ m: Motion, _ bundle: String) -> String {
-  let k = key(f, m)
-  let browser = [
-    "com.apple.Safari", "com.apple.SafariTechnologyPreview", "com.google.Chrome",
-    "com.google.Chrome.beta", "com.google.Chrome.canary", "com.google.Chrome.dev",
-  ].contains(bundle)
-  return browser && rules["web-" + k] != nil ? "web-" + k : k
-}
 func appUnderPointer() -> NSRunningApplication? {
   guard let p = CGEvent(source: nil)?.location else { return nil }
   var element: AXUIElement?
@@ -62,16 +15,31 @@ func appUnderPointer() -> NSRunningApplication? {
   else { return nil }
   return app
 }
-struct Shortcut: Codable {
-  let code: UInt16, flags: UInt64, label: String
+func appName(_ bundle: String) -> String {
+  if let app = NSRunningApplication.runningApplications(withBundleIdentifier: bundle).first,
+    let name = app.localizedName
+  {
+    return name
+  }
+  if let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundle) {
+    return url.deletingPathExtension().lastPathComponent
+  }
+  return bundle
 }
-func keyEvent(_ action: Int, _ custom: Shortcut?, _ down: Bool) -> CGEvent? {
-  guard actions.indices.contains(action) else { return nil }
-  let (_, code, flags) = actions[action]
-  guard code >= 0 || (code == -5 && custom != nil) else { return nil }
-  let e = CGEvent(
-    keyboardEventSource: nil, virtualKey: code < 0 ? custom!.code : UInt16(code), keyDown: down)
-  e?.flags = code < 0 ? CGEventFlags(rawValue: custom!.flags) : flags
+func scopeName(_ scope: String) -> String {
+  scope.isEmpty ? L("Mọi ứng dụng") : scope == browserScope ? L("Trình duyệt") : appName(scope)
+}
+func keyEvent(_ action: Action, _ custom: Shortcut?, _ down: Bool) -> CGEvent? {
+  let code: UInt16, flags: CGEventFlags
+  switch action.kind {
+  case .key(let c, let f): (code, flags) = (c, f)
+  case .custom:
+    guard let custom else { return nil }
+    (code, flags) = (custom.code, CGEventFlags(rawValue: custom.flags))
+  default: return nil
+  }
+  let e = CGEvent(keyboardEventSource: nil, virtualKey: code, keyDown: down)
+  e?.flags = flags
   return e
 }
 func quitUnderPointer(expectedPID: pid_t? = nil) -> Bool {
@@ -80,11 +48,11 @@ func quitUnderPointer(expectedPID: pid_t? = nil) -> Bool {
   else { return false }
   return target.terminate()
 }
-func send(_ action: Int, _ custom: Shortcut?, tabTarget: pid_t? = nil) -> Bool {
-  guard actions.indices.contains(action) else { return false }
-  let (_, code, _) = actions[action]
-  if code == -6 { return quitUnderPointer() }
-  if code == -2 {
+func send(_ action: Action, _ custom: Shortcut?, tabTarget: pid_t? = nil) -> Bool {
+  switch action.kind {
+  case .none: return false
+  case .quit: return quitUnderPointer(expectedPID: tabTarget)
+  case .closeWindow:
     guard let app = NSWorkspace.shared.frontmostApplication else { return false }
     var win: CFTypeRef?
     var button: CFTypeRef?
@@ -96,10 +64,9 @@ func send(_ action: Int, _ custom: Shortcut?, tabTarget: pid_t? = nil) -> Bool {
         win as! AXUIElement, kAXCloseButtonAttribute as CFString, &button) == .success, let button
     else { return false }
     return AXUIElementPerformAction(button as! AXUIElement, kAXPressAction as CFString) == .success
-  }
-  if code == -3 || code == -4 {
+  case .middleClick, .rightClick:
     guard let pt = CGEvent(source: nil)?.location else { return false }
-    let middle = code == -3
+    let middle = action.kind == .middleClick
     for down in [true, false] {
       let type: CGEventType =
         middle ? (down ? .otherMouseDown : .otherMouseUp) : (down ? .rightMouseDown : .rightMouseUp)
@@ -111,13 +78,13 @@ func send(_ action: Int, _ custom: Shortcut?, tabTarget: pid_t? = nil) -> Bool {
       click.post(tap: .cghidEventTap)
     }
     return true
+  case .key, .custom:
+    for down in [true, false] {
+      guard let e = keyEvent(action, custom, down) else { return false }
+      if let pid = tabTarget { e.postToPid(pid) } else { e.post(tap: .cghidEventTap) }
+    }
+    return true
   }
-  guard code >= 0 || (code == -5 && custom != nil) else { return false }
-  for down in [true, false] {
-    guard let e = keyEvent(action, custom, down) else { return false }
-    if let pid = tabTarget { e.postToPid(pid) } else { e.post(tap: .cghidEventTap) }
-  }
-  return true
 }
 // Called only on the main queue at gesture boundaries or preview changes.
 @_cdecl("padBoundary") func padBoundary(_ id: Int, _ n: Int32, _ peak: Int32, _ code: Int32) {
@@ -130,59 +97,114 @@ private func clicks() -> UInt32 {
     &+ CGEventSource.counterForEventType(.combinedSessionState, eventType: .rightMouseDown)
     &+ CGEventSource.counterForEventType(.combinedSessionState, eventType: .otherMouseDown)
 }
-func interestMask(_ rules: [String: Int]) -> Int32 {
-  var bits: Int32 = 0
-  for f in 1...5 {
-    for motion in Motion.allCases {
-      let k = key(f, motion)
-      if (rules[k] ?? 0) > 0 || (rules["web-" + k] ?? 0) > 0 {
-        bits |= 1 << f
-        break
-      }
-    }
-  }
-  return bits
-}
 final class Model {
+  static let shared = Model()
+  let store = UserDefaults.standard
   var editorPID: pid_t?
+  /// Called after a change made in this process has been saved.
   var onEdit: (() -> Void)?
   var changed: (() -> Void)? { didSet { updateInterest() } }
+  private var quiet = false
+  private func persist(_ write: () -> Void) {
+    guard !quiet else { return }
+    write()
+    onEdit?()
+  }
+  /// Set by the menu bar process only. When nothing needs trackpad frames
+  /// (gestures off and no preview), it stops the devices so touches no longer
+  /// wake the process at all.
+  var managePads = false
+  private(set) var listening = false
+  private var padsNeeded: Bool { (live && interestMask(rules) != 0) || changed != nil }
   func updateInterest() {
     starts.removeAll(keepingCapacity: true)
     count = 0
     configurePad(live ? interestMask(rules) : 0, changed == nil ? 0 : 1, sensitivity)
+    guard managePads, padsNeeded != listening else { return }
+    if padsNeeded {
+      devices = Int(listenPads())
+    } else {
+      stopPads()
+    }
+    listening = padsNeeded
   }
-  static let shared = Model()
-  let store = UserDefaults.standard
   var rules = initialRules() {
     didSet {
-      store.set(rules, forKey: "rules")
+      persist { store.set(rules, forKey: "rules3") }
       updateInterest()
-      onEdit?()
     }
   }
-  var shortcuts =
-    (try? JSONDecoder().decode(
-      [String: Shortcut].self, from: UserDefaults.standard.data(forKey: "keys") ?? Data())) ?? [:]
-  {
-    didSet {
-      store.set(try? JSONEncoder().encode(shortcuts), forKey: "keys")
-      onEdit?()
-    }
+  var shortcuts = initialShortcuts() {
+    didSet { persist { store.set(try? JSONEncoder().encode(shortcuts), forKey: "shortcuts3") } }
   }
   var live = UserDefaults.standard.bool(forKey: "live") {
     didSet {
-      store.set(live, forKey: "live")
+      persist { store.set(live, forKey: "live") }
       updateInterest()
-      onEdit?()
     }
   }
   var sensitivity = UserDefaults.standard.object(forKey: "distance") as? Double ?? 0.105 {
     didSet {
-      store.set(sensitivity, forKey: "distance")
+      persist { store.set(sensitivity, forKey: "distance") }
       updateInterest()
-      onEdit?()
     }
+  }
+  var protectedApps = UserDefaults.standard.stringArray(forKey: "protectedApps")
+    ?? defaultProtectedApps
+  {
+    didSet { persist { store.set(protectedApps, forKey: "protectedApps") } }
+  }
+  var confirmQuit = UserDefaults.standard.object(forKey: "confirmQuit") as? Bool ?? true {
+    didSet { persist { store.set(confirmQuit, forKey: "confirmQuit") } }
+  }
+  var feedback = UserDefaults.standard.bool(forKey: "feedback") {
+    didSet { persist { store.set(feedback, forKey: "feedback") } }
+  }
+  var config: Config {
+    var c = Config(rules: rules)
+    c.shortcuts = shortcuts
+    c.live = live
+    c.distance = sensitivity
+    c.language = Language.codes[Language.current]
+    c.protectedApps = protectedApps
+    c.confirmQuit = confirmQuit
+    c.feedback = feedback
+    return c
+  }
+  /// Runs `block` without saving or notifying the other process.
+  func quietly(_ block: () -> Void) {
+    let old = quiet
+    quiet = true
+    block()
+    quiet = old
+  }
+  /// Applies settings received from the other process (save: false) or from an
+  /// imported file (save: true).
+  func apply(_ c: Config, save: Bool) {
+    quietly {
+      rules = c.rules
+      shortcuts = c.shortcuts
+      live = c.live
+      sensitivity = c.distance
+      protectedApps = c.protectedApps
+      confirmQuit = c.confirmQuit
+      feedback = c.feedback
+    }
+    if let index = Language.codes.firstIndex(of: c.language), index != Language.current {
+      Language.current = index
+      last = L("Thử vuốt ba ngón")
+      detail = L("Thả tay để xem kết quả")
+    }
+    guard save else { return }
+    store.set(rules, forKey: "rules3")
+    store.set(try? JSONEncoder().encode(shortcuts), forKey: "shortcuts3")
+    store.set(live, forKey: "live")
+    store.set(sensitivity, forKey: "distance")
+    store.set(protectedApps, forKey: "protectedApps")
+    store.set(confirmQuit, forKey: "confirmQuit")
+    store.set(feedback, forKey: "feedback")
+    store.set(Language.codes[Language.current], forKey: "interfaceLanguage")
+    onEdit?()
   }
   var trusted = AXIsProcessTrusted()
   var devices = 0
@@ -191,6 +213,8 @@ final class Model {
   var detail = L("Thả tay để xem kết quả")
   var conflict = false
   var login = false
+  /// Filled by the settings window only; the menu bar process never needs it.
+  var systemConflicts = Set<String>()
   private var starts = [Int: (pid: pid_t, clicks: UInt32)]()
   var hasAX = false
   var hasKeys = false
@@ -204,12 +228,17 @@ final class Model {
     }
     if store.object(forKey: "canPost") as? Bool != trusted { store.set(trusted, forKey: "canPost") }
     conflict = NSWorkspace.shared.runningApplications.contains {
-      ["com.brassmonkery.Multitouch", "local.multitouchlite"].contains($0.bundleIdentifier ?? "")
+      multitouchApps.contains($0.bundleIdentifier ?? "")
     }
   }
   func scan() {
     updateInterest()
     devices = Int(listenPads())
+    listening = true
+    if managePads && !padsNeeded {
+      stopPads()  // the count above stays valid for the menu and settings
+      listening = false
+    }
     refresh()
     changed?()
   }
@@ -220,6 +249,8 @@ final class Model {
     }
     if n > 0 {
       if starts[id] == nil {
+        // Touching the trackpad again cancels a pending quit.
+        if HUD.shared.cancel() { changed?() }
         let pid = NSWorkspace.shared.frontmostApplication?.processIdentifier ?? -1
         starts[id] = (NSEvent.pressedMouseButtons == 0 ? pid : -1, clicks())
       }
@@ -228,18 +259,16 @@ final class Model {
     guard let start = starts.removeValue(forKey: id), start.pid > 0,
       let (f, m) = result, NSEvent.pressedMouseButtons == 0, start.clicks == clicks()
     else { return }
-    let base = key(f, m)
-    if changed == nil && (rules[base] ?? 0) == 0 && (rules["web-" + base] ?? 0) == 0 { return }
     let front = NSWorkspace.shared.frontmostApplication
     let bundle = front?.bundleIdentifier ?? ""
     let k = route(rules, f, m, bundle)
-    let a = rules[k] ?? 0
-    if changed == nil && a == 0 { return }
-    guard actions.indices.contains(a) else { return }
+    let a = actionByID[rules[k] ?? "none"] ?? actions[0]
+    if changed == nil && a.kind == .none { return }
     defer { changed?() }
-    last = fingerName(f) + " · " + L(m.rawValue)
-    detail = (k.hasPrefix("web-") ? "Safari / Chrome · " : "") + L(actions[a].0)
-    guard a != 0 else { return }
+    let scope = parseRule(k)?.scope ?? ""
+    last = fingerName(f) + " · " + L(m.label)
+    detail = (scope.isEmpty ? "" : scopeName(scope) + " · ") + L(a.name)
+    guard a.kind != .none else { return }
     guard live else {
       detail = L("Chỉ thử") + " · " + detail
       return
@@ -260,15 +289,45 @@ final class Model {
       detail = L("Chọn cửa sổ đích trước khi vuốt")
       return
     }
-    let tabCommand = k.hasPrefix("web-") && [1, 2, 4].contains(a)
-    let targeted = [1, 2, 4, 5, 6, 7, 8, 9, 10, 11, 12, 18, 19, 20, 21, 22, 26].contains(a)
-    if !send(a, shortcuts[k], tabTarget: targeted ? front.processIdentifier : nil) {
+    let name = front.localizedName ?? L("Ứng dụng")
+    if a.kind == .quit {
+      quit(front)
+    } else if !send(a, shortcuts[k], tabTarget: a.targeted ? front.processIdentifier : nil) {
       detail = L("Không thực hiện được") + " · " + detail
-    } else if a == 12 {
-      detail = String(format: L("Đã gửi %@ tới %@"), "⌃⌘F", front.localizedName ?? L("Ứng dụng"))
-    } else if tabCommand {
-      let shortcut = a == 1 ? "⌃⇧Tab" : (a == 2 ? "⌃Tab" : "⌘W")
-      detail = String(format: L("Đã gửi %@ tới %@"), shortcut, front.localizedName ?? L("Ứng dụng"))
+    } else {
+      let symbol = a.kind == .custom ? shortcuts[k]?.label ?? "" : a.symbol
+      if !symbol.isEmpty { detail = String(format: L("Đã gửi %@ tới %@"), symbol, name) }
+      if feedback { HUD.shared.show(L(a.name) + (symbol.isEmpty ? "" : "  " + symbol)) }
+    }
+  }
+  /// Quits only the frontmost app, and only while the pointer is over it.
+  private func quit(_ front: NSRunningApplication) {
+    guard let target = appUnderPointer() else {
+      detail = L("Không có ứng dụng dưới con trỏ")
+      return
+    }
+    guard target.processIdentifier == front.processIdentifier else {
+      detail = L("Đặt con trỏ trên cửa sổ đang dùng để thoát")
+      return
+    }
+    let name = target.localizedName ?? L("Ứng dụng")
+    if protectedApps.contains(target.bundleIdentifier ?? "") {
+      detail = String(format: L("%@ được bảo vệ, không thoát"), name)
+      return
+    }
+    let finish = { [weak self] in
+      guard let self, !target.isTerminated else { return }
+      self.detail =
+        target.terminate()
+        ? String(format: L("Đã thoát %@"), name) : L("Không thực hiện được")
+      self.changed?()
+    }
+    guard confirmQuit else { return finish() }
+    detail = String(format: L("Sắp thoát %@…"), name)
+    HUD.shared.show(detail, delay: 1.5, cancel: L("Huỷ"), then: finish)
+    HUD.shared.onCancelled { [weak self] in
+      self?.detail = L("Đã huỷ thoát ứng dụng")
+      self?.changed?()
     }
   }
   func access() {
