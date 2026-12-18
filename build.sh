@@ -19,7 +19,7 @@ fi
 tag=$(git describe --tags --exact-match --match 'v*' 2>/dev/null || true)
 version=${TRACKFLOW_VERSION:-${tag#v}}
 version=${version:-$(cat VERSION)}
-build=$(git rev-list --count HEAD 2>/dev/null || echo 1)
+build=${TRACKFLOW_BUILD:-$(git rev-list --count HEAD 2>/dev/null || echo 1)}
 mkdir -p .build TrackFlow.app/Contents/{MacOS,Resources}
 app=TrackFlow.app/Contents
 cat > "$app/Info.plist" <<PLIST
@@ -41,9 +41,20 @@ PLIST
 mkdir -p .build/TrackFlow.iconset
 swift -module-cache-path .build/cache Icon.swift
 iconutil -c icns .build/TrackFlow.iconset -o "$app/Resources/TrackFlow.icns"
-clang -Os -c Detector.c -o .build/Detector.o
-clang -Os -fblocks -c Pad.c -o .build/Pad.o
-swiftc -target "$(uname -m)-apple-macosx14.0" -Osize -whole-module-optimization -module-cache-path .build/cache -import-objc-header Pad.h Language.swift Motion.swift Rules.swift HUD.swift TrackFlow.swift Settings.swift Channel.swift Panel.swift .build/Pad.o .build/Detector.o -o "$app/MacOS/TrackFlow"
+archs=("$@")
+if [ "$#" -eq 0 ]; then archs=("$(uname -m)"); fi
+bins=()
+for arch in "${archs[@]}"; do
+  case "$arch" in arm64|x86_64) ;; *) echo "Expected arm64 or x86_64"; exit 2 ;; esac
+  target="$arch-apple-macosx14.0"
+  clang -target "$target" -Os -c Detector.c -o ".build/Detector-$arch.o"
+  clang -target "$target" -Os -fblocks -c Pad.c -o ".build/Pad-$arch.o"
+  swiftc -target "$target" -Osize -whole-module-optimization -module-cache-path .build/cache -import-objc-header Pad.h \
+    Language.swift Motion.swift Rules.swift HUD.swift TrackFlow.swift Settings.swift Channel.swift Panel.swift \
+    ".build/Pad-$arch.o" ".build/Detector-$arch.o" -o ".build/TrackFlow-$arch"
+  bins+=(".build/TrackFlow-$arch")
+done
+lipo -create "${bins[@]}" -output "$app/MacOS/TrackFlow"
 if [[ $sign == "Developer ID Application:"* ]]; then
   codesign --force --options runtime --timestamp --sign "$sign" TrackFlow.app
 else

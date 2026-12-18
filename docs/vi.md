@@ -8,7 +8,7 @@ Tiện ích trên thanh menu macOS để đổi tab, điều khiển cửa sổ 
 
 ## Cài đặt
 
-1. [Tải bản Apple Silicon](https://github.com/vudx6597/TrackFlow/releases/latest), giải nén và kéo TrackFlow.app vào Ứng dụng. Bản phát hành dành cho macOS 14 trở lên, ký ad hoc và chưa được Apple công chứng. Nếu macOS chặn, bạn có thể [tự biên dịch](../README.md#build-from-source).
+1. [Tải bản Universal](https://github.com/vudx6597/TrackFlow/releases/latest), mở DMG hoặc giải nén ZIP và kéo TrackFlow.app vào Ứng dụng. Bản phát hành dành cho macOS 14 trở lên, tự ký và chưa được Apple công chứng. Nếu macOS chặn, bạn có thể [tự biên dịch](../README.md#build-from-source).
 2. Mở TrackFlow. Bấm biểu tượng bàn tay trên thanh menu để mở lại cài đặt. Vào **Cài đặt → Ngôn ngữ** để đổi ngôn ngữ.
 3. Thoát Multitouch nếu đang chạy. Vào **Cài đặt hệ thống → Quyền riêng tư & Bảo mật → Trợ năng** và bật TrackFlow. Nếu quyền chưa có hiệu lực, thoát rồi mở lại app.
 4. Thử tại vùng xem trước. Bật **Thực thi cử chỉ** rồi chuyển sang trình duyệt có hai tab trống. Thả tay để thực hiện.

@@ -8,7 +8,7 @@
 
 ## 安装与使用
 
-1. [下载 Apple 芯片版](https://github.com/vudx6597/TrackFlow/releases/latest)，解压后将 TrackFlow.app 拖入“应用程序”。适用于 macOS 14 及以上版本。发布包采用临时签名，未经 Apple 公证。如果系统阻止打开，可[从源码构建](../README.md#build-from-source)。
+1. [下载通用版](https://github.com/vudx6597/TrackFlow/releases/latest)，打开 DMG 或解压 ZIP 后将 TrackFlow.app 拖入“应用程序”。适用于 macOS 14 及以上版本。发布包采用自签名，未经 Apple 公证。如果系统阻止打开，可[从源码构建](../README.md#build-from-source)。
 2. 打开应用。点按菜单栏中的手形图标可重新打开设置。在“设置 → 语言”中切换语言。
 3. 请先退出 Multitouch，避免重复操作。前往**系统设置 → 隐私与安全性 → 辅助功能**，允许 TrackFlow。必要时退出并重新打开应用。
 4. 在设置窗口中预览手势，然后打开**启用手势**。在浏览器中打开两个空白标签页进行测试。抬手时执行操作。

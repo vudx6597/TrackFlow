@@ -4,7 +4,7 @@
 
 TrackFlow is a small macOS menu bar app that turns trackpad gestures into actions. Swipe with three fingers to switch browser tabs, tap with four to toggle full screen, or give any gesture its own shortcut, for all apps, for browsers or for one app.
 
-[Download for Apple silicon](https://github.com/vudx6597/TrackFlow/releases/latest) · [Build from source](#build-from-source) · [Report a problem](https://github.com/vudx6597/TrackFlow/issues)
+[Download for Apple silicon and Intel](https://github.com/vudx6597/TrackFlow/releases/latest) · [Build from source](#build-from-source) · [Report a problem](https://github.com/vudx6597/TrackFlow/issues)
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/en-dark.png">
@@ -13,13 +13,13 @@ TrackFlow is a small macOS menu bar app that turns trackpad gestures into action
 
 ## Requirements
 
-- A Mac with Apple silicon and macOS 14 or later.
+- macOS 14 or later. Intel builds have not been runtime tested.
 - Tested on macOS 26.7.3 with a built-in MacBook trackpad. External trackpads are detected but have not been verified.
 - TrackFlow reads touches through Apple's private MultitouchSupport framework, so a macOS update may affect it.
 
 ## Get started
 
-1. Download the ZIP from [Releases](https://github.com/vudx6597/TrackFlow/releases/latest), extract it and move TrackFlow.app to Applications. Release builds are not notarized. If macOS blocks the app, you can [build it yourself](#build-from-source).
+1. Download the DMG or ZIP from [Releases](https://github.com/vudx6597/TrackFlow/releases/latest), open it and move TrackFlow.app to Applications. Release builds are self-signed and have not been notarized. If macOS blocks the app, you can [build it yourself](#build-from-source).
 2. Open TrackFlow. The hand icon in the menu bar opens the settings. Choose **Settings → Language** to change the language.
 3. Quit Multitouch if it is running. TrackFlow pauses actions while it runs so no gesture is handled twice.
 4. Choose **Grant Accessibility access**, or go to **System Settings → Privacy & Security → Accessibility**, and turn on TrackFlow. TrackFlow restarts by itself once the permission takes effect.
@@ -126,3 +126,5 @@ On an M-series MacBook the menu bar process uses about 10 MiB of memory and clos
 ```
 
 This builds `Tools/compare.c` locally and samples once per second. It never starts or stops the apps it measures. CPU is relative to one core; physical footprint and resident memory are reported separately in MiB. The settings window has its own PID, so close it for an idle measurement.
+
+Use `./Tools/package.sh` to build, test and package a committed revision as a universal DMG and ZIP with SHA-256 checksums.
