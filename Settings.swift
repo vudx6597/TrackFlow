@@ -125,6 +125,7 @@ final class Settings: NSObject, NSWindowDelegate {
     action: NSPopUpButton!
   private(set) var list: NSScrollView?
   private var hint: NSTextField!, overlap: NSTextField!
+  private var saved: NSTextField?, handover: NSButton?
   private var overlapRow: NSGridRow?
   private var keys = [String]()
   private var motions = [Motion]()
@@ -278,8 +279,17 @@ final class Settings: NSObject, NSWindowDelegate {
     let options = button(L("Cài đặt"), 11, footerY, 126, #selector(optionsPageButton))
     options.image = NSImage(systemSymbolName: "gearshape", accessibilityDescription: nil)
     options.imagePosition = .imageLeading
-    label("✓  " + L("Tự động lưu"), 151, footerY + 9, 271, 21, 12).textColor =
-      .secondaryLabelColor
+    let saved = label("✓  " + L("Tự động lưu"), 151, footerY + 9, 271, 21, 12)
+    saved.textColor = .secondaryLabelColor
+    self.saved = saved
+    let handover = button(L("Nhường 3 ngón cho TrackFlow"), 143, footerY, 300, #selector(yieldThree))
+    handover.image = NSImage(
+      systemSymbolName: "exclamationmark.triangle.fill", accessibilityDescription: nil)
+    handover.imagePosition = .imageLeading
+    handover.contentTintColor = .systemOrange
+    handover.toolTip = L("Trùng với cử chỉ của macOS.")
+    self.handover = handover
+    updateHandover()
     let plus = button("＋ " + L("Thêm cử chỉ"), 450, footerY, 180, #selector(addPageButton))
     plus.bezelColor = .systemIndigo
   }
@@ -581,7 +591,10 @@ final class Settings: NSObject, NSWindowDelegate {
   func windowDidBecomeKey(_ notification: Notification) {
     m.refresh()
     m.systemConflicts = systemGestureConflicts()
-    if page == .main { populate() }
+    if page == .main {
+      populate()
+      updateHandover()
+    }
     update()
   }
   private func add(_ control: NSView, _ x: Int, _ y: Int, _ w: Int, _ h: Int) {
@@ -725,6 +738,43 @@ final class Settings: NSObject, NSWindowDelegate {
   @objc private func change(_ popup: NSPopUpButton) {
     save(keys[popup.tag], popup.selectedTag())
     populate()
+    updateHandover()
+  }
+  /// Shows the handover button instead of "Saved automatically" while a macOS
+  /// three-finger gesture overlaps an active rule.
+  private func updateHandover() {
+    let needed = !threeFingerHandover(m.rules).isEmpty
+    handover?.isHidden = !needed
+    saved?.isHidden = needed
+  }
+  private func describe(_ c: TrackpadChange) -> String {
+    switch c.global {
+    case "threeFingerHorizSwipeGesture": return L("Tắt vuốt 3 ngón ngang (chuyển màn hình)")
+    case "threeFingerVertSwipeGesture": return L("Tắt vuốt 3 ngón dọc (Mission Control, App Exposé)")
+    case "threeFingerTapGesture": return L("Tắt chạm 3 ngón (Tra cứu)")
+    case "fourFingerHorizSwipeGesture": return L("Dùng 4 ngón để vuốt chuyển màn hình")
+    case "fourFingerVertSwipeGesture": return L("Dùng 4 ngón cho Mission Control và App Exposé")
+    default: return c.global
+    }
+  }
+  @objc private func yieldThree() {
+    let changes = threeFingerHandover(m.rules)
+    guard !changes.isEmpty else { return updateHandover() }
+    let alert = NSAlert()
+    alert.messageText = L("Nhường cử chỉ 3 ngón cho TrackFlow?")
+    alert.informativeText =
+      L("TrackFlow sẽ đổi cài đặt Trackpad của macOS:") + "\n"
+      + changes.map { "• " + describe($0) }.joined(separator: "\n") + "\n\n"
+      + L("Dock sẽ khởi động lại. Nếu macOS vẫn phản hồi 3 ngón, hãy đăng xuất rồi đăng nhập lại.")
+    alert.addButton(withTitle: L("Huỷ"))
+    alert.addButton(withTitle: L("Đổi cài đặt"))
+    guard alert.runModal() == .alertSecondButtonReturn else { return }
+    applyTrackpad(changes)
+    m.systemConflicts = systemGestureConflicts()
+    m.detail = L("Đã nhường cử chỉ 3 ngón cho TrackFlow")
+    populate()
+    updateHandover()
+    update()
   }
   @objc private func reconnect() { rescan?() }
   @objc private func toggle() {

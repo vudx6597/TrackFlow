@@ -62,6 +62,17 @@ enum Language {
     Dài|Long|长|長い
     Cài đặt Trackpad|Trackpad settings|触控板设置|トラックパッド設定
     Tự động lưu|Saved automatically|自动保存|自動保存
+    Nhường 3 ngón cho TrackFlow|Give 3 fingers to TrackFlow|将三指手势让给 TrackFlow|3本指を TrackFlow に譲る
+    Nhường cử chỉ 3 ngón cho TrackFlow?|Give three-finger gestures to TrackFlow?|将三指手势让给 TrackFlow？|3本指ジェスチャを TrackFlow に譲りますか？
+    TrackFlow sẽ đổi cài đặt Trackpad của macOS:|TrackFlow will change these macOS Trackpad settings:|TrackFlow 将更改以下 macOS 触控板设置：|TrackFlow は macOS のトラックパッド設定を次のように変更します：
+    Tắt vuốt 3 ngón ngang (chuyển màn hình)|Turn off three-finger horizontal swipe (switch spaces)|关闭三指左右轻扫（切换空间）|3本指の左右スワイプをオフ（操作スペースの切り替え）
+    Tắt vuốt 3 ngón dọc (Mission Control, App Exposé)|Turn off three-finger vertical swipe (Mission Control, App Exposé)|关闭三指上下轻扫（调度中心、App Exposé）|3本指の上下スワイプをオフ（Mission Control、App Exposé）
+    Tắt chạm 3 ngón (Tra cứu)|Turn off three-finger tap (Look Up)|关闭三指轻点（查询）|3本指タップをオフ（調べる）
+    Dùng 4 ngón để vuốt chuyển màn hình|Use four fingers to switch spaces|使用四指切换空间|4本指で操作スペースを切り替える
+    Dùng 4 ngón cho Mission Control và App Exposé|Use four fingers for Mission Control and App Exposé|使用四指打开调度中心和 App Exposé|Mission Control と App Exposé を4本指にする
+    Dock sẽ khởi động lại. Nếu macOS vẫn phản hồi 3 ngón, hãy đăng xuất rồi đăng nhập lại.|The Dock will restart. If macOS still reacts to three fingers, log out and back in.|程序坞将重新启动。如果 macOS 仍响应三指手势，请注销后重新登录。|Dock が再起動します。macOS がまだ3本指に反応する場合は、ログアウトして再ログインしてください。
+    Đổi cài đặt|Change settings|更改设置|設定を変更
+    Đã nhường cử chỉ 3 ngón cho TrackFlow|Three-finger gestures now belong to TrackFlow|三指手势已让给 TrackFlow|3本指ジェスチャを TrackFlow に譲りました
     Chạm nhanh ở góc trên bên phải.|Tap the top-right corner of your trackpad.|轻点触控板右上角。|トラックパッドの右上をタップします。
     Đặt 4 ngón, nhấc 3 ngón rồi vuốt ngón còn lại xuống.|Place four fingers, lift three, then swipe down with the remaining finger.|放上四指，抬起三指，用剩下的一指向下轻扫。|4本指を置き、3本を離して残りの1本で下にスワイプします。
     ↳ Dùng thao tác chung. Nhấn giữ từ 0,55 giây.|↳ Inherits the all-apps action. Hold for at least 0.55 seconds.|↳ 沿用所有应用的操作。按住至少 0.55 秒。|↳ 共通設定を使用。長押しは0.55秒以上です。

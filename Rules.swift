@@ -228,16 +228,86 @@ func systemGestureConflicts(_ value: (String, String) -> Int = systemTrackpadVal
   }
   return result
 }
+private let trackpadDomains = [
+  "com.apple.AppleMultitouchTrackpad", "com.apple.driver.AppleBluetoothMultitouch.trackpad",
+]
 func systemTrackpadValue(_ global: String, _ driver: String) -> Int {
   let host = CFPreferencesCopyValue(
     "com.apple.trackpad.\(global)" as CFString, kCFPreferencesAnyApplication,
     kCFPreferencesCurrentUser, kCFPreferencesCurrentHost)
   var best = (host as? Int) ?? ((host as? Bool) == true ? 1 : 0)
-  for domain in ["com.apple.AppleMultitouchTrackpad", "com.apple.driver.AppleBluetoothMultitouch.trackpad"] {
+  for domain in trackpadDomains {
     let v = CFPreferencesCopyAppValue(driver as CFString, domain as CFString)
     best = max(best, (v as? Int) ?? ((v as? Bool) == true ? 1 : 0))
   }
   return best
+}
+
+// MARK: Handing three fingers to TrackFlow
+
+struct TrackpadChange: Equatable {
+  let global: String, driver: String, value: Int
+}
+/// macOS three-finger gestures and the four-finger setting each can move to.
+private let threeFingerGestures: [(String, String, [Motion], (String, String)?)] = [
+  ("threeFingerHorizSwipeGesture", "TrackpadThreeFingerHorizSwipeGesture", [.left, .right],
+   ("fourFingerHorizSwipeGesture", "TrackpadFourFingerHorizSwipeGesture")),
+  ("threeFingerVertSwipeGesture", "TrackpadThreeFingerVertSwipeGesture", [.up, .down],
+   ("fourFingerVertSwipeGesture", "TrackpadFourFingerVertSwipeGesture")),
+  ("threeFingerTapGesture", "TrackpadThreeFingerTapGesture", [.tap], nil),
+]
+/// The trackpad settings that leave three fingers to TrackFlow. Each macOS
+/// three-finger gesture that overlaps an active rule is turned off; a swipe
+/// moves to four fingers unless TrackFlow already uses those four-finger
+/// motions. Three-finger drag (an Accessibility setting) is left alone.
+func threeFingerHandover(
+  _ rules: [String: String], _ value: (String, String) -> Int = systemTrackpadValue
+) -> [TrackpadChange] {
+  let used = Set(
+    rules.compactMap { id, action in
+      action == "none" ? nil : parseRule(id).map { key($0.fingers, $0.motion) }
+    })
+  var changes = [TrackpadChange]()
+  for (global, driver, motions, four) in threeFingerGestures where value(global, driver) != 0 {
+    guard motions.contains(where: { used.contains(key(3, $0)) }) else { continue }
+    changes.append(TrackpadChange(global: global, driver: driver, value: 0))
+    if let (g4, d4) = four, value(g4, d4) == 0,
+      !motions.contains(where: { used.contains(key(4, $0)) })
+    {
+      changes.append(TrackpadChange(global: g4, driver: d4, value: 2))
+    }
+  }
+  return changes
+}
+/// Writes the changes where System Settings keeps them, then asks macOS to
+/// reload them and restarts the Dock, which handles the swipe gestures.
+func applyTrackpad(_ changes: [TrackpadChange]) {
+  for c in changes {
+    let number = c.value as CFNumber
+    CFPreferencesSetValue(
+      "com.apple.trackpad.\(c.global)" as CFString, number, kCFPreferencesAnyApplication,
+      kCFPreferencesCurrentUser, kCFPreferencesCurrentHost)
+    for domain in trackpadDomains {
+      CFPreferencesSetAppValue(c.driver as CFString, number, domain as CFString)
+    }
+  }
+  CFPreferencesSynchronize(
+    kCFPreferencesAnyApplication, kCFPreferencesCurrentUser, kCFPreferencesCurrentHost)
+  for domain in trackpadDomains { CFPreferencesAppSynchronize(domain as CFString) }
+  DispatchQueue.global(qos: .userInitiated).async {
+    func run(_ path: String, _ args: [String]) {
+      guard FileManager.default.isExecutableFile(atPath: path) else { return }
+      let p = Process()
+      p.executableURL = URL(fileURLWithPath: path)
+      p.arguments = args
+      try? p.run()
+      p.waitUntilExit()
+    }
+    run(
+      "/System/Library/PrivateFrameworks/SystemAdministration.framework/Resources/activateSettings",
+      ["-u"])
+    run("/usr/bin/killall", ["Dock"])
+  }
 }
 
 // MARK: Settings shared between processes and in export files

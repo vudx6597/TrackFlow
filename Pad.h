@@ -30,5 +30,6 @@ void stopPads(void);
 void setInterest(int mask, int preview);
 void configurePad(int mask, int preview, double distance);
 int padGeneration(void);
+int padScrollBlocked(void);
 void padConsume(intptr_t device, int count, double x, double y, double radius,
                 double time, int epoch);

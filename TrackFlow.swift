@@ -91,12 +91,89 @@ func send(_ action: Action, _ custom: Shortcut?, tabTarget: pid_t? = nil) -> Boo
   Model.shared.boundary(id, Int(n), Motion.fromCode(code).map { (Int(peak), $0) })
 }
 // Query cumulative button-down counters at both ends, including clicks that
-// started and finished between two samples. No polling or global event tap.
+// started and finished between two samples. No polling; the only event tap
+// is ScrollGuard, which sees scroll events alone.
 private func clicks() -> UInt32 {
   CGEventSource.counterForEventType(.combinedSessionState, eventType: .leftMouseDown)
     &+ CGEventSource.counterForEventType(.combinedSessionState, eventType: .rightMouseDown)
     &+ CGEventSource.counterForEventType(.combinedSessionState, eventType: .otherMouseDown)
 }
+/// Drops scroll events while three or more fingers rest on the trackpad.
+/// macOS turns a three-finger swipe into scrolling when its own three-finger
+/// gesture is off, and browsers turn horizontal scrolling into back/forward.
+/// The tap runs on its own thread so a busy main thread never delays scrolling.
+final class ScrollGuard {
+  static let shared = ScrollGuard()
+  private var tap: CFMachPort?
+  // Tap thread only.
+  private var swallowing = false, mid = false
+  /// Main thread only.
+  func set(_ on: Bool) {
+    if on && tap == nil { start() }
+    if let tap, CGEvent.tapIsEnabled(tap: tap) != on {
+      CGEvent.tapEnable(tap: tap, enable: on)
+    }
+  }
+  private func start() {
+    let callback: CGEventTapCallBack = { _, type, event, info in
+      Unmanaged<ScrollGuard>.fromOpaque(info!).takeUnretainedValue().handle(type, event)
+    }
+    guard
+      let tap = CGEvent.tapCreate(
+        tap: .cgSessionEventTap, place: .headInsertEventTap, options: .defaultTap,
+        eventsOfInterest: CGEventMask(1) << CGEventType.scrollWheel.rawValue,
+        callback: callback, userInfo: Unmanaged.passUnretained(self).toOpaque())
+    else { return }  // no Accessibility yet; tried again on the next update
+    self.tap = tap
+    let source = CFMachPortCreateRunLoopSource(nil, tap, 0)
+    let thread = Thread {
+      CFRunLoopAddSource(CFRunLoopGetCurrent(), source, .commonModes)
+      CFRunLoopRun()
+    }
+    thread.name = "TrackFlow scroll guard"
+    thread.qualityOfService = .userInteractive
+    thread.start()
+  }
+  private func handle(_ type: CGEventType, _ event: CGEvent) -> Unmanaged<CGEvent>? {
+    let pass = Unmanaged.passUnretained(event)
+    if type == .tapDisabledByTimeout, let tap {
+      CGEvent.tapEnable(tap: tap, enable: true)
+      return pass
+    }
+    guard type == .scrollWheel else { return pass }
+    let phase = event.getIntegerValueField(.scrollWheelEventScrollPhase)
+    let momentum = event.getIntegerValueField(.scrollWheelEventMomentumPhase)
+    if padScrollBlocked() != 0 {
+      defer {
+        swallowing = true
+        mid = false
+      }
+      // The app already saw this scroll begin: end it instead of cutting it off.
+      if mid && !swallowing {
+        event.setIntegerValueField(.scrollWheelEventScrollPhase, value: 4)  // ended
+        for field: CGEventField in [
+          .scrollWheelEventDeltaAxis1, .scrollWheelEventDeltaAxis2,
+          .scrollWheelEventPointDeltaAxis1, .scrollWheelEventPointDeltaAxis2,
+        ] {
+          event.setIntegerValueField(field, value: 0)
+        }
+        event.setDoubleValueField(.scrollWheelEventFixedPtDeltaAxis1, value: 0)
+        event.setDoubleValueField(.scrollWheelEventFixedPtDeltaAxis2, value: 0)
+        return pass
+      }
+      return nil
+    }
+    if swallowing {
+      // The rest of the swallowed swipe, its ending and its momentum stay
+      // hidden until a new scroll begins or a mouse wheel turns.
+      guard phase == 1 || (phase == 0 && momentum == 0) else { return nil }
+      swallowing = false
+    }
+    mid = momentum == 0 && (phase == 1 || phase == 2)  // began or changed
+    return pass
+  }
+}
+
 final class Model {
   static let shared = Model()
   let store = UserDefaults.standard
@@ -120,6 +197,7 @@ final class Model {
     starts.removeAll(keepingCapacity: true)
     count = 0
     configurePad(live ? interestMask(rules) : 0, changed == nil ? 0 : 1, sensitivity)
+    updateScrollGuard()
     guard managePads, padsNeeded != listening else { return }
     if padsNeeded {
       devices = Int(listenPads())
@@ -127,6 +205,12 @@ final class Model {
       stopPads()
     }
     listening = padsNeeded
+  }
+  /// Only the menu bar process filters scrolling, and only while a rule uses
+  /// three or more fingers.
+  private func updateScrollGuard() {
+    guard managePads else { return }
+    ScrollGuard.shared.set(live && hasAX && interestMask(rules) >> 3 != 0)
   }
   var rules = initialRules() {
     didSet {
@@ -222,6 +306,7 @@ final class Model {
     hasAX = AXIsProcessTrusted()
     hasKeys = CGPreflightPostEventAccess()
     trusted = hasAX && hasKeys
+    updateScrollGuard()
     let state = "pads=\(devices) ax=\(hasAX) keys=\(hasKeys)"
     if !CommandLine.arguments.contains("--editor"), store.string(forKey: "health") != state {
       store.set(state, forKey: "health")

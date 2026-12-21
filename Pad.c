@@ -70,6 +70,10 @@ typedef int (*Callback)(void *, Touch *, int, double, int);
 static atomic_int interest = -1;
 static atomic_int generation;
 int padGeneration(void) { return atomic_load(&generation); }
+// 1 while three or more fingers that a rule (or the preview) uses rest on a
+// trackpad. Read by the scroll filter so that swipe does not also scroll.
+static atomic_int scrollBlock;
+int padScrollBlocked(void) { return atomic_load(&scrollBlock); }
 static _Atomic(void *) tracking[8];
 static atomic_int sequence[8];
 static bool wanted(void *device, int count, double x, double y) {
@@ -126,6 +130,7 @@ void configurePad(int mask, int preview, double distance) {
   memset(streams, 0, sizeof streams);
   int next = preview ? -1 : mask;
   atomic_store(&interest, next);
+  atomic_store(&scrollBlock, 0);
   atomic_fetch_add(&generation, 1);
   for (int i = 0; i < 8; i++)
     atomic_store(&sequence[i], 0);
@@ -149,6 +154,8 @@ static int receive(void *device, Touch *points, int n, double stamp,
     r += p.x * p.x + p.y * p.y;
     count++;
   }
+  int mask = atomic_load(&interest);
+  atomic_store(&scrollBlock, count >= 3 && (mask & (1 << count)) ? 1 : 0);
   if (!wanted(device, count, x, y))
     return 0;
 
@@ -174,6 +181,7 @@ void stopPads(void) {
     CFRelease(devices);
   os_unfair_lock_lock(&streamLock);
   memset(streams, 0, sizeof streams);
+  atomic_store(&scrollBlock, 0);
   atomic_fetch_add(&generation, 1);
   for (int i = 0; i < 8; i++) {
     atomic_store(&tracking[i], NULL);

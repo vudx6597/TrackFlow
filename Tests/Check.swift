@@ -194,7 +194,25 @@ import Foundation
       found == ["4-left", "4-right", "3-left", "3-right", "3-up", "3-down"], "\(found.sorted())")
     expect(systemGestureConflicts { _, _ in 0 }.isEmpty)
     _ = systemGestureConflicts()  // reads the real preferences without crashing
-    print("PASS macOS gesture overlap detection")
+    // The host key says off but the driver still says on: both get written.
+    let split = ["threeFingerHorizSwipeGesture": 0, "fourFingerHorizSwipeGesture": 2]
+    let driver = ["TrackpadThreeFingerHorizSwipeGesture": 2, "TrackpadThreeFingerVertSwipeGesture": 2,
+      "TrackpadThreeFingerTapGesture": 2]
+    let read = { (g: String, d: String) in max(split[g] ?? 0, driver[d] ?? 0) }
+    let handover = threeFingerHandover(defaults, read)
+    expect(
+      handover.map { "\($0.global)=\($0.value)" } == [
+        "threeFingerHorizSwipeGesture=0", "threeFingerVertSwipeGesture=0",
+        "fourFingerVertSwipeGesture=2", "threeFingerTapGesture=0",
+      ], "\(handover)")
+    // A four-finger rule keeps that swipe off instead of moving it there.
+    var four = defaults
+    four["4-up"] = "tab.new"
+    expect(!threeFingerHandover(four, read).contains { $0.global == "fourFingerVertSwipeGesture" })
+    // Nothing to change when no three-finger rule overlaps.
+    expect(threeFingerHandover(["4-tap": "window.fullscreen"], read).isEmpty)
+    expect(threeFingerHandover(["web:3-left": "none"], read).isEmpty)
+    print("PASS macOS gesture overlap detection and three-finger handover")
   }
 
   static func config() {
